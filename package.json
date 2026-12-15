@@ -1,0 +1,24 @@
+{
+  "name": "rishis-adventure",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Rishi's Adventure - a 16-bit style side-scrolling platform adventure for iPhone (PWA).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test --trace off",
+    "test:all": "npm run test && npm run build && npm run test:e2e",
+    "validate:levels": "node tools/validate-levels.mjs",
+    "sprites": "python3 tools/extract_sprites.py",
+    "icons": "python3 tools/make_icons.py"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

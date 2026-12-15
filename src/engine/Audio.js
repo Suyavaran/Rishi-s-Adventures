@@ -1,0 +1,356 @@
+import { SONGS, compileSong, midiToFreq } from './music.js';
+
+/**
+ * Web Audio chiptune engine: original synthesized music + sound effects.
+ * No audio files needed (works offline, tiny download).
+ *
+ * iOS: audio can only start inside a user gesture, so unlock() must be called
+ * from a touch/click/key handler. The context is suspended when the app is
+ * backgrounded and resumed when it returns.
+ */
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.musicVolume = 0.6;
+    this.sfxVolume = 0.8;
+    this.song = null;
+    this.songName = null;
+    this.timer = null;
+    this.compiled = {};
+    for (const [k, s] of Object.entries(SONGS)) this.compiled[k] = compileSong(s);
+    this.unlocked = false;
+    this.wantMusic = null;
+  }
+
+  /** Must run inside a user-gesture handler (iOS requirement). */
+  unlock() {
+    try {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC({ latencyHint: 'interactive' });
+        this.master = this.ctx.createGain();
+        this.master.connect(this.ctx.destination);
+        this.musicBus = this.ctx.createGain();
+        this.sfxBus = this.ctx.createGain();
+        this.musicBus.connect(this.master);
+        this.sfxBus.connect(this.master);
+        this.applyVolumes();
+        this.noise = this.makeNoise();
+        this.pulse = this.makePulseWave(0.25);
+        this.pulse12 = this.makePulseWave(0.125);
+      }
+      if (this.ctx.state !== 'running') this.ctx.resume();
+      // play one silent sample: unlocks audio on older iOS versions
+      const b = this.ctx.createBuffer(1, 1, 22050);
+      const s = this.ctx.createBufferSource();
+      s.buffer = b;
+      s.connect(this.ctx.destination);
+      s.start(0);
+      this.unlocked = true;
+      if (this.wantMusic && !this.timer) this.playMusic(this.wantMusic);
+    } catch (e) {
+      console.warn('audio unlock failed', e);
+    }
+  }
+
+  setVolumes(music, sfx) {
+    this.musicVolume = music;
+    this.sfxVolume = sfx;
+    this.applyVolumes();
+  }
+
+  applyVolumes() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.musicBus.gain.setTargetAtTime(this.musicVolume * 0.9, t, 0.02);
+    this.sfxBus.gain.setTargetAtTime(this.sfxVolume, t, 0.02);
+  }
+
+  suspend() {
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend();
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+
+  makeNoise() {
+    const len = this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let seed = 12345;
+    for (let i = 0; i < len; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      d[i] = (seed / 0x7fffffff) * 2 - 1;
+    }
+    return buf;
+  }
+
+  makePulseWave(duty) {
+    const n = 32;
+    const real = new Float32Array(n);
+    const imag = new Float32Array(n);
+    for (let k = 1; k < n; k++) real[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * duty);
+    return this.ctx.createPeriodicWave(real, imag);
+  }
+
+  // ------------------------------------------------------------ primitives
+
+  tone({ type = 'square', wave, freq, freqEnd, start = 0, dur = 0.1, vol = 0.2, attack = 0.004, release = 0.04, bus, vibrato = 0 }) {
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + start;
+    const osc = ctx.createOscillator();
+    if (wave) osc.setPeriodicWave(wave);
+    else osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.setValueAtTime(vol, t0 + Math.max(attack, dur - release));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    if (vibrato) {
+      const lfo = ctx.createOscillator();
+      const lg = ctx.createGain();
+      lfo.frequency.value = 18;
+      lg.gain.value = vibrato;
+      lfo.connect(lg).connect(osc.frequency);
+      lfo.start(t0);
+      lfo.stop(t0 + dur + 0.02);
+    }
+    osc.connect(g).connect(bus || this.sfxBus);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  noiseBurst({ start = 0, dur = 0.1, vol = 0.2, filter = 'lowpass', freq = 2000, q = 1, bus }) {
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + start;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = filter;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(bus || this.sfxBus);
+    src.start(t0, Math.random() * 0.5);
+    src.stop(t0 + dur + 0.02);
+  }
+
+  // ------------------------------------------------------------------- sfx
+
+  play(name) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const P = this.pulse;
+    switch (name) {
+      case 'jump':
+        this.tone({ wave: P, freq: 300, freqEnd: 820, dur: 0.14, vol: 0.12 });
+        break;
+      case 'spin':
+        this.tone({ wave: P, freq: 500, freqEnd: 1400, dur: 0.08, vol: 0.09 });
+        this.tone({ wave: P, freq: 500, freqEnd: 1400, start: 0.08, dur: 0.08, vol: 0.07 });
+        this.noiseBurst({ dur: 0.2, vol: 0.06, filter: 'bandpass', freq: 3000, q: 2 });
+        break;
+      case 'coin':
+        this.tone({ wave: P, freq: 988, dur: 0.06, vol: 0.1 });
+        this.tone({ wave: P, freq: 1319, start: 0.06, dur: 0.28, vol: 0.1, release: 0.22 });
+        break;
+      case 'stomp':
+        this.tone({ type: 'square', freq: 260, freqEnd: 90, dur: 0.1, vol: 0.14 });
+        this.noiseBurst({ dur: 0.05, vol: 0.12, freq: 1200 });
+        break;
+      case 'kick':
+      case 'spinkill':
+        this.noiseBurst({ dur: 0.14, vol: 0.16, freq: 2500 });
+        this.tone({ type: 'triangle', freq: 700, freqEnd: 160, dur: 0.16, vol: 0.2 });
+        break;
+      case 'break':
+        this.noiseBurst({ dur: 0.25, vol: 0.22, freq: 900 });
+        this.tone({ type: 'square', freq: 140, freqEnd: 60, dur: 0.15, vol: 0.1 });
+        break;
+      case 'thud':
+        this.tone({ type: 'triangle', freq: 140, freqEnd: 70, dur: 0.08, vol: 0.25 });
+        break;
+      case 'itempop':
+        this.tone({ wave: P, freq: 260, freqEnd: 780, dur: 0.3, vol: 0.09, vibrato: 30 });
+        break;
+      case 'reveal':
+        this.tone({ wave: P, freq: 660, dur: 0.05, vol: 0.08 });
+        this.tone({ wave: P, freq: 990, start: 0.05, dur: 0.08, vol: 0.08 });
+        break;
+      case 'powerup':
+        [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.045, dur: 0.07, vol: 0.09 }));
+        break;
+      case '1up':
+        [1319, 1568, 2637, 2093, 2349, 3136].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.08, dur: 0.09, vol: 0.08 }));
+        break;
+      case 'hurt':
+        this.tone({ type: 'square', freq: 520, freqEnd: 140, dur: 0.35, vol: 0.12, vibrato: 40 });
+        break;
+      case 'checkpoint':
+        [784, 1047, 1319, 1568].forEach((f, i) => {
+          this.tone({ type: 'triangle', freq: f, start: i * 0.07, dur: 0.3, vol: 0.18, release: 0.25 });
+          this.tone({ wave: this.pulse12, freq: f * 2, start: i * 0.07, dur: 0.12, vol: 0.04 });
+        });
+        break;
+      case 'land':
+        this.noiseBurst({ dur: 0.05, vol: 0.05, freq: 600 });
+        break;
+      case 'pause':
+        this.tone({ wave: P, freq: 880, dur: 0.06, vol: 0.08 });
+        this.tone({ wave: P, freq: 660, start: 0.07, dur: 0.08, vol: 0.08 });
+        break;
+      case 'menu':
+        this.tone({ wave: P, freq: 740, dur: 0.04, vol: 0.06 });
+        break;
+      case 'select':
+        this.tone({ wave: P, freq: 880, dur: 0.05, vol: 0.08 });
+        this.tone({ wave: P, freq: 1320, start: 0.05, dur: 0.1, vol: 0.08 });
+        break;
+      case 'error':
+        this.tone({ type: 'square', freq: 180, dur: 0.15, vol: 0.08 });
+        break;
+      case 'victory':
+        [523, 784, 1047].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.1, dur: 0.2, vol: 0.1 }));
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ----------------------------------------------------------------- music
+
+  playMusic(name) {
+    this.wantMusic = name;
+    if (!this.ctx) return;
+    if (this.songName === name && this.timer) return;
+    this.stopMusic(false);
+    const song = this.compiled[name];
+    if (!song) return;
+    this.song = song;
+    this.songName = name;
+    this.wantMusic = song.loop ? name : null;
+    this.step = 0;
+    this.nextTime = this.ctx.currentTime + 0.06;
+    this.songGain = this.ctx.createGain();
+    this.songGain.connect(this.musicBus);
+    this.timer = setInterval(() => this.schedule(), 25);
+    this.schedule();
+  }
+
+  stopMusic(clearWanted = true) {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (this.songGain && this.ctx) {
+      const g = this.songGain;
+      g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.03);
+      setTimeout(() => g.disconnect(), 300);
+    }
+    this.songGain = null;
+    this.song = null;
+    this.songName = null;
+    if (clearWanted) this.wantMusic = null;
+  }
+
+  schedule() {
+    const ctx = this.ctx;
+    const song = this.song;
+    if (!ctx || !song) return;
+    if (ctx.state !== 'running') {
+      this.nextTime = ctx.currentTime + 0.05;
+      return;
+    }
+    // after a long stall (backgrounded) don't try to catch up
+    if (this.nextTime < ctx.currentTime - 0.2) this.nextTime = ctx.currentTime + 0.05;
+    while (this.nextTime < ctx.currentTime + 0.15) {
+      if (this.step >= song.length) {
+        if (!song.loop) {
+          const g = this.songGain;
+          if (this.timer) clearInterval(this.timer);
+          this.timer = null;
+          this.song = null;
+          this.songName = null;
+          setTimeout(() => g && g.disconnect(), 2000);
+          return;
+        }
+        this.step = 0;
+      }
+      for (const tr of song.tracks) {
+        const s = this.step % tr.length;
+        for (const ev of tr.events) if (ev.step === s) this.playEvent(tr, ev, this.nextTime, song.stepDur);
+      }
+      this.step++;
+      this.nextTime += song.stepDur;
+    }
+  }
+
+  playEvent(track, ev, t, stepDur) {
+    const ctx = this.ctx;
+    const out = this.songGain;
+    if (track.inst === 'drums') {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const f = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      let dur = 0.05;
+      if (ev.drum === 'k') {
+        const o = ctx.createOscillator();
+        const og = ctx.createGain();
+        o.frequency.setValueAtTime(150, t);
+        o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+        og.gain.setValueAtTime(track.vol * 2.2, t);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+        o.connect(og).connect(out);
+        o.start(t);
+        o.stop(t + 0.16);
+        return;
+      }
+      if (ev.drum === 's') {
+        f.type = 'bandpass';
+        f.frequency.value = 1800;
+        dur = 0.12;
+      } else {
+        f.type = 'highpass';
+        f.frequency.value = 7000;
+        dur = 0.035;
+      }
+      g.gain.setValueAtTime(track.vol * (ev.drum === 's' ? 1.6 : 0.8), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f).connect(g).connect(out);
+      src.start(t, (ev.step * 0.0137) % 0.5);
+      src.stop(t + dur + 0.01);
+      return;
+    }
+    const dur = ev.len * stepDur * 0.92;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    const freq = midiToFreq(ev.midi);
+    if (track.inst === 'lead') o.setPeriodicWave(this.pulse);
+    else if (track.inst === 'harmony') o.setPeriodicWave(this.pulse12);
+    else o.type = 'triangle';
+    o.frequency.setValueAtTime(freq, t);
+    const v = track.vol;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(v * (track.inst === 'bass' ? 0.8 : 0.55), t + Math.min(dur, 0.12));
+    g.gain.setValueAtTime(v * (track.inst === 'bass' ? 0.8 : 0.55), t + Math.max(0.012, dur - 0.03));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (track.inst === 'lead' && dur > 0.25) {
+      const lfo = ctx.createOscillator();
+      const lg = ctx.createGain();
+      lfo.frequency.value = 5.5;
+      lg.gain.setValueAtTime(0, t);
+      lg.gain.linearRampToValueAtTime(freq * 0.012, t + dur);
+      lfo.connect(lg).connect(o.frequency);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.02);
+    }
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+}

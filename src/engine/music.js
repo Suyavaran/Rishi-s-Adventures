@@ -1,0 +1,137 @@
+/**
+ * Original chiptune compositions for Rishi's Adventure.
+ *
+ * Format: each track is a string of space-separated tokens, one token per
+ * step (steps are 8th notes unless `stepsPerBeat` says otherwise).
+ *   "C5"  start a note   "."  hold previous note   "_"  rest
+ * Drum tokens: k = kick, s = snare, h = hat, "_" = nothing.
+ * Bars are separated by "|" purely for readability.
+ */
+
+export const SONGS = {
+  title: {
+    bpm: 126,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.16,
+        notes: `C5 E5 G5 C6 . B5 A5 G5 | F5 . A5 . G5 . E5 . | D5 F5 A5 D6 . C6 B5 A5 | G5 . . . _ . G4 . |
+                C5 E5 G5 C6 . D6 E6 . | F6 . E6 D6 C6 . A5 . | G5 . E5 . F5 . D5 . | C5 . . . _ . . .`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.22,
+        notes: `C3 . G3 . C3 . G3 . | F3 . C4 . F3 . C4 . | D3 . A3 . D3 . A3 . | G3 . D4 . G3 . B3 . |
+                C3 . G3 . C3 . G3 . | F3 . A3 . F3 . A3 . | G3 . G3 . G3 . B2 . | C3 . G2 . C3 . _ .`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.07,
+        notes: `E4 . . . G4 . . . | A4 . . . C5 . . . | F4 . . . A4 . . . | B4 . . . D5 . . . |
+                E4 . . . G4 . . . | A4 . . . F4 . . . | E4 . . . D4 . . . | E4 . . . _ . . .`,
+      },
+      { inst: 'drums', vol: 0.12, notes: `k _ h _ s _ h _ | k _ h k s _ h _ | k _ h _ s _ h _ | k _ h k s _ s s |`.repeat(2) },
+    ],
+  },
+
+  meadow: {
+    bpm: 144,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.15,
+        notes: `F5 . A5 C6 . A5 F5 . | G5 . A#5 D6 . A#5 G5 . | A5 . C6 F6 . E6 D6 C6 | D6 . C6 . A5 . . . |
+                F5 . A5 C6 . A5 F5 . | G5 . A#5 D6 . C6 A#5 . | A5 G5 F5 E5 . G5 . E5 | F5 . . . _ . C5 . |
+                D5 . F5 A5 . F5 . D5 | C5 . E5 G5 . E5 . C5 | A#4 . D5 F5 . A#5 . A5 | G5 . A5 . A#5 . C6 . |
+                D6 . C6 A#5 . A5 G5 . | C6 . A#5 A5 . G5 F5 . | E5 . G5 . C6 . E5 . | F5 . . . . . _ .`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.24,
+        notes: `F2 . C3 . F3 . C3 . | G2 . D3 . A#2 . D3 . | A2 . E3 . F2 . C3 . | A#2 . F3 . C3 . G3 . |
+                F2 . C3 . F3 . C3 . | G2 . D3 . A#2 . D3 . | C3 . G3 . C3 . G2 . | F2 . C3 . F2 . _ . |
+                D3 . A3 . D3 . A3 . | C3 . G3 . C3 . G3 . | A#2 . F3 . A#2 . F3 . | C3 . G3 . C3 . E3 . |
+                D3 . A3 . G2 . D3 . | C3 . G3 . F2 . C3 . | C3 . G3 . C3 . G3 . | F2 . C3 . F2 . C3 .`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `A4 . C5 . A4 . C5 . | A#4 . D5 . A#4 . D5 . | C5 . F5 . A4 . C5 . | F4 . A4 . E4 . G4 . |
+                A4 . C5 . A4 . C5 . | A#4 . D5 . A#4 . D5 . | C5 . E5 . C5 . E5 . | A4 . C5 . A4 . _ . |
+                F4 . A4 . F4 . A4 . | E4 . G4 . E4 . G4 . | D4 . F4 . D4 . F4 . | E4 . G4 . E4 . G4 . |
+                F4 . A4 . D4 . G4 . | E4 . G4 . A4 . C5 . | G4 . C5 . G4 . C5 . | A4 . C5 . A4 . C5 .`,
+      },
+      { inst: 'drums', vol: 0.12, notes: `k _ h _ s _ h h | k _ h k s _ h _ |`.repeat(8) },
+    ],
+  },
+
+  clear: {
+    bpm: 150,
+    stepsPerBeat: 4,
+    loop: false,
+    tracks: [
+      { inst: 'lead', vol: 0.18, notes: 'C5 E5 G5 C6 . . E5 G5 C6 E6 . . G5 C6 E6 G6 . . . . . . . . F6 . E6 . D6 . C6 . . . . . . . _ _' },
+      { inst: 'bass', vol: 0.24, notes: 'C3 . . . . . E3 . . . . . G3 . . . . . . . . . . . G3 . . . G3 . C3 . . . . . . . _ _' },
+      { inst: 'drums', vol: 0.12, notes: 'k _ _ _ _ _ k _ _ _ _ _ k _ _ _ _ _ s _ _ _ _ _ s _ s _ s _ k _ _ _ _ _ _ _ _ _' },
+    ],
+  },
+
+  death: {
+    bpm: 120,
+    stepsPerBeat: 4,
+    loop: false,
+    tracks: [
+      { inst: 'lead', vol: 0.16, notes: 'B5 . F6 . . F6 E6 . D6 . C6 . E5 . _ E5 C5 . . . . . _ _' },
+      { inst: 'bass', vol: 0.2, notes: 'G3 . . . . . . . G3 . . . C3 . . . . . C3 . . . _ _' },
+    ],
+  },
+
+  gameover: {
+    bpm: 96,
+    stepsPerBeat: 2,
+    loop: false,
+    tracks: [
+      { inst: 'lead', vol: 0.16, notes: 'C5 . G4 . E4 . A4 . B4 . A4 . G#4 . A#4 . G#4 . G4 . F4 . G4 . . . . . _ _' },
+      { inst: 'bass', vol: 0.2, notes: 'C3 . . . C3 . . . F2 . . . F2 . . . C3 . . . G2 . . . C3 . . . . . _ _' },
+    ],
+  },
+};
+
+const NOTE_INDEX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
+
+export function noteToMidi(n) {
+  const m = /^([A-G](?:#|b)?)(-?\d)$/.exec(n);
+  if (!m) return null;
+  return 12 * (Number(m[2]) + 1) + NOTE_INDEX[m[1]];
+}
+
+export function midiToFreq(m) {
+  return 440 * Math.pow(2, (m - 69) / 12);
+}
+
+/** Pre-parse a song into per-track event lists: {step, midi|drum, len}. */
+export function compileSong(song) {
+  const tracks = song.tracks.map((t) => {
+    const tokens = t.notes.replace(/\|/g, ' ').trim().split(/\s+/);
+    const events = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok === '.' || tok === '_') continue;
+      let len = 1;
+      while (i + len < tokens.length && tokens[i + len] === '.') len++;
+      if (t.inst === 'drums') events.push({ step: i, drum: tok, len: 1 });
+      else {
+        const midi = noteToMidi(tok);
+        if (midi === null) throw new Error(`bad note "${tok}"`);
+        events.push({ step: i, midi, len });
+      }
+    }
+    return { inst: t.inst, vol: t.vol, length: tokens.length, events };
+  });
+  const length = Math.max(...tracks.map((t) => t.length));
+  return { ...song, tracks, length, stepDur: 60 / song.bpm / song.stepsPerBeat };
+}

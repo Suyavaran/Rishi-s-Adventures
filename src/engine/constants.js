@@ -1,0 +1,67 @@
+// Global engine constants. Pure data: safe to import from Node tests.
+
+export const TILE = 16;
+
+/** Fixed physics timestep (seconds). */
+export const FIXED_DT = 1 / 60;
+
+/** Never run more than this many physics steps for one rendered frame. */
+export const MAX_STEPS_PER_FRAME = 5;
+
+/** Longest frame gap that is simulated; longer gaps (tab switch) are dropped. */
+export const MAX_FRAME_TIME = 0.25;
+
+/**
+ * Rishi's movement tuning. Initial values come from the design brief and were
+ * then tuned for feel; they are original values, not Nintendo constants.
+ * Units: pixels, seconds.
+ */
+export const PLAYER_PHYSICS = {
+  width: 14,
+  height: 32,
+
+  walkSpeed: 110,
+  runSpeed: 175,
+
+  groundAccel: 900,
+  airAccel: 550,
+  airTurnAccel: 820,
+  groundFriction: 620, // deceleration with no input
+  skidDecel: 1500, // deceleration while reversing direction on the ground
+  skidThreshold: 60, // min speed for the skid pose + dust
+
+  gravity: 900, // rising while jump is held
+  gravityCut: 2600, // rising after jump was released -> short hop
+  gravityFall: 1400, // falling
+  maxFall: 450,
+
+  jumpVelocity: -330,
+  jumpSpeedBonus: 0.25, // extra jump velocity per px/s of horizontal speed
+  spinJumpVelocity: -305,
+
+  coyoteTime: 0.08,
+  jumpBuffer: 0.1,
+
+  stompBounce: -230,
+  stompBounceHeld: -340,
+  spinStompBounce: -200,
+
+  maxHearts: 3,
+  invulnTime: 2.0,
+  deathFallMargin: 48,
+};
+
+export const SCORE = {
+  coin: 50,
+  brick: 50,
+  stompChain: [100, 200, 400, 800, 1000, 2000, 4000, 8000],
+  heart: 1000,
+  life: 0,
+  checkpoint: 0,
+  levelClear: 2000,
+  timeBonusPerSecondUnder: 10,
+};
+
+export const START_LIVES = 5;
+export const COINS_PER_LIFE = 100;
+export const MAX_LIVES = 99;
