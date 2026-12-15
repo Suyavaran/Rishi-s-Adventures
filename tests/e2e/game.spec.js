@@ -186,3 +186,15 @@ test.describe('saving & progression', () => {
     expect(slot1.checkpoint).toEqual({ levelId: '1-1', checkpointId: 'mid' });
   });
 });
+
+test('CONTROLS page shows the iPhone button diagram on touch devices, the key table otherwise', async ({ page }, info) => {
+  const errors = await openGame(page);
+  await page.keyboard.press('Enter'); // splash
+  await page.waitForTimeout(150);
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__RISHI__.controlsPage !== null);
+  const layout = await page.evaluate(() => window.__RISHI__.controlsPage);
+  expect(layout).toBe(info.project.use.hasTouch ? 'touch' : 'keys');
+  expect(errors).toEqual([]);
+});

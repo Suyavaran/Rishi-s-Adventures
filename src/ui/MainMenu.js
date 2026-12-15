@@ -410,7 +410,115 @@ export class TitleScene {
     menu.render(ctx, Math.round(W / 2 - menu.width / 2), cy);
   }
 
+  /** Which CONTROLS page to show: the iPhone button diagram on touch devices. */
+  controlsLayout() {
+    return this.g.touch && this.g.touch.enabled ? 'touch' : 'keys';
+  }
+
   renderControls(ctx, view) {
+    if (this.controlsLayout() === 'touch') this.renderTouchControls(ctx, view);
+    else this.renderKeyControls(ctx, view);
+  }
+
+  /**
+   * iPhone / touch version: a miniature of the real on-screen button layout
+   * (same geometry as styles/controls.css, scaled by the BUTTON SIZE setting)
+   * plus what each button does.
+   */
+  renderTouchControls(ctx, view) {
+    const W = view.w;
+    const H = view.h;
+    const w = Math.min(W - 12, 420);
+    const mw = Math.max(120, Math.min(210, w - 164));
+    const mh = Math.round((mw * 390) / 844);
+    const legendH = 87;
+    const top = Math.max(mh, legendH);
+    const tips = [
+      'REST YOUR THUMB BETWEEN RUN AND JUMP TO PRESS BOTH.',
+      'GOLDEN CAPE: HOLD JUMP TO GLIDE, SPIN IN AIR TO FLAP UP.',
+      'BUTTON SIZE AND SEE-THRU: SETTINGS.',
+    ].flatMap((t) => wrapText(t, w - 12));
+    const h = Math.min(H - 6, 20 + top + 8 + tips.length * 9 + 26);
+    const x = Math.round(W / 2 - w / 2);
+    const y = Math.round(Math.max(3, H / 2 - h / 2));
+    ctx.fillStyle = 'rgba(10,8,30,0.5)';
+    ctx.fillRect(0, 0, W, H);
+    panel(ctx, x, y, w, h);
+    drawText(ctx, 'IPHONE CONTROLS', W / 2, y + 7, { align: 'center', color: '#ffe14a', shadow: '#1a1030' });
+
+    // --- miniature screen with the real button layout ---
+    const sx = x + 8;
+    const sy = y + 20;
+    ctx.fillStyle = '#7cc6ff';
+    ctx.fillRect(sx, sy, mw, mh);
+    ctx.fillStyle = '#5cbf4a';
+    ctx.fillRect(sx, sy + mh - 14, mw, 14);
+    ctx.fillStyle = '#8a5a2a';
+    ctx.fillRect(sx, sy + mh - 9, mw, 9);
+    ctx.strokeStyle = '#1a1030';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx - 1, sy - 1, mw + 2, mh + 2);
+    const k = mw / 844; // CSS px -> panel px
+    const size = (this.g.settings && this.g.settings.controlSize) || 1;
+    const u = 64 * size * k;
+    const pulse = 0.55 + 0.45 * Math.abs(Math.sin(this.t * 2.2));
+    const disc = (cx, cy, d, border, label) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, d / 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20,24,60,0.75)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = border;
+      ctx.stroke();
+      drawText(ctx, label, Math.round(cx), Math.round(cy - 3), { align: 'center', color: '#ffffff', shadow: '#1a1030' });
+    };
+    const box = (bx, by, bw, bh, label) => {
+      ctx.fillStyle = 'rgba(20,24,60,0.75)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeRect(bx, by, bw, bh);
+      drawText(ctx, label, Math.round(bx + bw / 2), Math.round(by + bh / 2 - 3), { align: 'center', color: '#ffffff' });
+    };
+    const bottom = sy + mh;
+    // whole left zone is the d-pad (highlighted)
+    ctx.fillStyle = `rgba(255,225,74,${0.18 * pulse})`;
+    ctx.fillRect(sx, bottom - 2.6 * u, 3.6 * u, 2.6 * u);
+    box(sx + 0.3 * u, bottom - 1.6 * u, 1.35 * u, 1.15 * u, '<');
+    box(sx + 1.85 * u, bottom - 1.6 * u, 1.35 * u, 1.15 * u, '>');
+    const rx = sx + mw;
+    disc(rx - 0.35 * u - 0.625 * u, bottom - 0.35 * u - 0.625 * u, 1.25 * u, '#ffd23f', 'J');
+    disc(rx - 1.75 * u - 0.5 * u, bottom - 0.25 * u - 0.5 * u, u, '#7fd6ff', 'R');
+    disc(rx - 1.05 * u - 0.475 * u, bottom - 1.55 * u - 0.475 * u, 0.95 * u, '#ff9c3f', 'S');
+    const pb = 44 * k;
+    box(rx - 8 * k - pb, sy + 6 * k, pb, pb, '');
+    drawText(ctx, 'II', Math.round(rx - 8 * k - pb / 2), Math.round(sy + 6 * k + pb / 2 - 3), { align: 'center', color: '#ffffff' });
+
+    // --- legend ---
+    const lx = sx + mw + 10;
+    const legend = [
+      ['< >', '#ffffff', 'MOVE: LEFT HALF OF', 'SCREEN, SLIDE THUMB'],
+      ['J', '#ffd23f', 'JUMP: HOLD = HIGHER'],
+      ['S', '#ff9c3f', 'SPIN JUMP: BEATS', 'SPIKY ENEMIES'],
+      ['R', '#7fd6ff', 'RUN: HOLD TO RUN,', 'TAP = THROW SPARK'],
+      ['II', '#ffffff', 'PAUSE'],
+    ];
+    let ly = sy + 1;
+    for (const [key, col, ...desc] of legend) {
+      drawText(ctx, key, lx, ly, { color: col });
+      desc.forEach((d, i) => drawText(ctx, d, lx + 22, ly + i * 9, { color: '#ffffff' }));
+      ly += desc.length * 9 + 3;
+    }
+
+    let ty = sy + top + 6;
+    for (const line of tips) {
+      drawText(ctx, line, W / 2, ty, { align: 'center', color: '#c8ffb0' });
+      ty += 9;
+    }
+    this.controlsMenu.render(ctx, Math.round(W / 2 - 40), y + h - 20);
+  }
+
+  renderKeyControls(ctx, view) {
     const W = view.w;
     const H = view.h;
     const rows = [

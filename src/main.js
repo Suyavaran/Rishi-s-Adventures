@@ -272,6 +272,10 @@ function exposeDebugHooks(game) {
       return true;
     },
     /** World shown on the world map (null in other scenes). */
+    get controlsPage() {
+      const t = game.sceneName === 'title' ? game.scene : null;
+      return t && t.page === 'controls' ? t.controlsLayout() : null;
+    },
     get mapWorld() {
       return game.sceneName === 'worldmap' && game.scene ? game.scene.world : null;
     },
