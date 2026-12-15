@@ -258,6 +258,44 @@ export class AudioEngine {
       case 'warped':
         this.tone({ wave: P, freq: 1600, freqEnd: 300, dur: 0.3, vol: 0.07, vibrato: 50 });
         break;
+      // ---- Phase 3: boss + gates
+      case 'bossroar':
+        this.tone({ type: 'sawtooth', freq: 110, freqEnd: 70, dur: 0.7, vol: 0.12, vibrato: 18 });
+        this.noiseBurst({ dur: 0.5, vol: 0.1, freq: 500 });
+        break;
+      case 'bosscharge':
+        this.tone({ type: 'square', freq: 90, freqEnd: 180, dur: 0.25, vol: 0.1 });
+        break;
+      case 'bossbonk':
+        this.noiseBurst({ dur: 0.35, vol: 0.24, freq: 400 });
+        this.tone({ type: 'triangle', freq: 160, freqEnd: 40, dur: 0.35, vol: 0.25 });
+        break;
+      case 'bossleap':
+        this.tone({ type: 'square', freq: 120, freqEnd: 420, dur: 0.22, vol: 0.09 });
+        break;
+      case 'bossquake':
+        this.noiseBurst({ dur: 0.45, vol: 0.26, freq: 250 });
+        this.tone({ type: 'triangle', freq: 90, freqEnd: 30, dur: 0.45, vol: 0.28 });
+        break;
+      case 'bosshit':
+        this.tone({ type: 'square', freq: 520, freqEnd: 130, dur: 0.25, vol: 0.14 });
+        this.noiseBurst({ dur: 0.12, vol: 0.14, freq: 1800 });
+        break;
+      case 'bosschip':
+        this.tone({ wave: P, freq: 900, freqEnd: 500, dur: 0.07, vol: 0.07 });
+        break;
+      case 'bossdefeat':
+        [330, 262, 196, 147, 110].forEach((f, i) => this.tone({ type: 'square', freq: f, freqEnd: f * 0.7, start: i * 0.12, dur: 0.14, vol: 0.12 }));
+        this.noiseBurst({ dur: 0.8, vol: 0.2, freq: 600 });
+        break;
+      case 'gateclose':
+        this.noiseBurst({ dur: 0.3, vol: 0.22, freq: 300 });
+        this.tone({ type: 'square', freq: 70, freqEnd: 50, dur: 0.3, vol: 0.14 });
+        break;
+      case 'gateopen':
+        [392, 523, 659, 784].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.08, dur: 0.12, vol: 0.09 }));
+        this.noiseBurst({ dur: 0.25, vol: 0.12, freq: 700 });
+        break;
       case 'victory':
         [523, 784, 1047].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.1, dur: 0.2, vol: 0.1 }));
         break;

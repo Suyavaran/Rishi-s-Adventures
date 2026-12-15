@@ -87,10 +87,10 @@ test.describe('phase 2 (level 1-2)', () => {
     const saved = await readSlotFromIndexedDB(page, 1);
     expect(saved.completedLevels['1-2']).toBeTruthy();
     expect(saved.unlockedLevels).toContain('1-3');
-    // 1-3 is not built yet, so the first option is WORLD MAP
+    // 1-3 is built, so the first option is PLAY 1-3
     await page.waitForTimeout(700);
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.__RISHI__.scene === 'worldmap', null, { timeout: 10_000 });
+    await page.waitForFunction(() => window.__RISHI__.level && window.__RISHI__.level.id === '1-3', null, { timeout: 10_000 });
     expect(errors).toEqual([]);
   });
 });

@@ -5,19 +5,19 @@ installable, offline-capable Progressive Web App (HTML5 Canvas, JavaScript, CSS3
 Web Audio, IndexedDB). All art, music and level design are original; Rishi's
 sprites come from `assets/characters/rishi_sprites.png`.
 
-**Status: Phase 2 complete.** World 1-1 "Hello Hills" and 1-2 "Rolling Ridge"
-are fully playable. Phase 2 added:
+**Status: Phase 3 complete. World 1, Sunny Meadows, is fully playable:**
 
-* slopes (gentle and steep)
-* moving, falling and circling platforms
-* springs
-* five power-ups
-* three new enemy types
-* hidden walls
-* portals and a bonus room
+| Level | Name | What's in it |
+| --- | --- | --- |
+| 1-1 | Hello Hills | The basics: running, jumping, coins, gem blocks, first enemies |
+| 1-2 | Rolling Ridge | Slopes, moving platforms, springs, every power-up, a secret bonus room |
+| 1-3 | Treetop Trail | Thorns, treetop canopies to climb, canopy islands, a bramble pit, a hidden tunnel |
+| 1-4 | Thornhorn's Keep | A harder approach with a secret 1UP, then the World 1 boss |
 
-The other 30 levels appear on the world map as "coming soon" (see the
-roadmap).
+Beating the boss clears the world: a **WORLD 1 CLEAR!** screen appears and
+World 2 unlocks. The world map shows a medal for each cleared world and how
+many levels of each world are done. Worlds 2–8 appear on the map as "coming
+soon" (see the roadmap).
 
 ## Quick start
 
@@ -94,6 +94,29 @@ form, landing from a spin jump drills through the bricks under his feet.
 | Nutling | Throws acorns at Rishi | Stomp, spin or spark; sparks also destroy acorns |
 | Moundmole | Hides underground and bursts out when Rishi is near | Stomp, spin or spark once it is out |
 
+### The World 1 boss: Thornhorn
+
+Thornhorn is a huge rhino beetle with a crown of brambles. It sleeps in its
+keep until Rishi walks in. Then the gate slams shut behind him, the camera
+locks to the arena, the boss music starts, and a health bar appears.
+
+* **Its moves:** it plods towards Rishi, then scrapes the ground (it shakes
+  and snorts) before it **charges**. A charge ends when it slams into a wall,
+  and leaves it **dizzy** for a moment. After its first hit it also
+  **leaps** at Rishi. The landing sends two **shockwaves** along the floor;
+  jump over them.
+* **How to hurt it:** stomp or spin-jump on its back. Each stomp is one hit,
+  and the dizzy moment after a charge is the safest time. Four sparks also
+  make one hit, and so does touching it with the shine star. Touching it any
+  other way hurts Rishi.
+* It takes 3 hits, and it gets faster after each one. Once beaten, it falls
+  away, the exit gate opens, and the goal is just beyond it.
+* The ledges in the arena are for dodging. The highest one is out of its
+  reach.
+
+A unit test plays the real fight using button presses only, as plain Rishi
+with no power-ups, and wins. That shows the fight can be beaten fairly.
+
 ## Installing on iPhone
 
 1. Host the `dist/` folder over HTTPS (for example, GitHub Pages; see below).
@@ -149,13 +172,13 @@ service-worker.js          Service-worker template (filled in at build time)
 public/                    Manifest, icons, generated sprite atlas
 assets/characters/         Original sprite sheet (source only; not deployed)
 src/engine/                Loop, fixed-step physics, collision, camera, input, audio, renderer
-src/entities/              Rishi, enemies, power-up items
+src/entities/              Rishi, enemies, the boss (Boss.js), platforms, projectiles, power-up items
 src/systems/               Level simulation, levels and validation, saves, progress, reachability
 src/gfx/                   Procedural pixel art: tiles, enemies, backgrounds, bitmap font
 src/scenes/, src/ui/       Level scene and renderer, title, world map, pause, settings, HUD, touch
-src/levels/world1/*.json   Level data (1-1, 1-2)
+src/levels/world1/*.json   Level data (1-1 ... 1-4)
 tools/                     Sprite extraction, icon generation, level validator
-tools/levels/              Python builders that generate the level JSON files
+tools/levels/              Python builders that generate the level JSON files (levelkit.py has the shared helpers)
 tests/unit, tests/e2e      Vitest and Playwright tests
 ```
 
@@ -175,8 +198,10 @@ Levels are JSON files: a tile grid using characters, plus lists of entities.
 `npm run validate:levels` checks the structure. It also runs a
 reachability search with Rishi's real jump physics, assuming no power-ups.
 That search proves the goal, every checkpoint and every coin can be reached.
-It follows platforms, springs and portals. The unit tests run the same
-validation.
+It follows platforms, springs and portals, and it never routes Rishi across
+thorns. For a boss level it also checks that the arena can be reached; the
+exit gate is treated as open, because the boss must be beaten first. The
+unit tests run the same validation.
 
 Tile characters:
 
@@ -185,7 +210,10 @@ Tile characters:
 | `#` | ground |
 | `B` | brick |
 | `?` | coin gem |
-| `M` | heart gem |
+| `M` | multi-coin gem (several coins) |
+| `H` | heart gem |
+| `L` | 1UP gem |
+| `i` `I` | hidden coin / hidden 1UP block |
 | `G` | growth gem |
 | `F` | spark gem |
 | `C` | cape gem |
@@ -195,6 +223,10 @@ Tile characters:
 | `a` `b` and `c` `d` | gentle slopes, up and down (two tiles per slope) |
 | `w` | fake wall: looks like ground, but Rishi can walk through it |
 | `=` | one-way platform |
+| `~` | treetop canopy: a one-way platform made of leaves |
+| `t` | tree trunk: scenery only, not solid |
+| `x` | thorns: solid, and hurt on touch (Rishi bounces off the top) |
+| `!` `\|` | boss gates: `!` is open until the fight starts, `\|` is shut until the boss is beaten |
 
 See `src/engine/Tiles.js` for every character.
 
@@ -205,6 +237,12 @@ Entity types:
   a range or radius, a period and a phase
 * `spring`
 * `portal`, which has an `id` and a `to`, and is paired with another portal
+* `boss`, with a `kind` (`thornhorn`). It needs a level `arena`:
+  `{x, w, trigger}` in tiles.
+  * The arena must be at least 36 tiles wide, so no screen shows past it.
+  * Walking past the `trigger` column starts the fight.
+  * The goal must be beyond the arena's exit gate.
+  * The last level of each world (N-4) must have a boss.
 
 A level can also have `rooms`: column ranges with their own camera limits and
 a cave background, used for bonus rooms. Hidden-wall areas are found
@@ -215,7 +253,7 @@ Each level is generated by a builder script. The JSON can still be edited by
 hand. To regenerate a level, then check it:
 
 ```bash
-python3 tools/levels/build_1_2.py
+python3 tools/levels/build_1_3.py
 ```
 
 ```bash
@@ -224,7 +262,7 @@ npm run validate:levels
 
 ## iPhone behaviour that needs testing on a real device
 
-Phases 1 and 2 were tested in desktop Chromium and in Chromium with iPhone
+Phases 1–3 were tested in desktop Chromium and in Chromium with iPhone
 emulation (844 × 390, touch, DPR 3). **They have not been tested on a
 physical iPhone or in real Safari.** These behaviours need a manual check on
 a device:
@@ -251,6 +289,9 @@ a device:
   a spark, holding JUMP to glide, and pressing SPIN in the air to flap.
 * Readability on a real screen: the power outlines, the see-through secret
   wall and the HUD timer bars.
+* The boss fight on touch: jumping over charges and shockwaves with the touch
+  buttons. Also check the screen shake is comfortable, the boss health bar
+  can be read, and the boss music starts and stops cleanly.
 
 ## Roadmap
 
@@ -260,7 +301,7 @@ The phases follow the project specification.
 | --- | --- |
 | **1 (done)** | Engine, Rishi movement and animation, 4 enemy types, coins, gem blocks, checkpoints, goal, HUD, saves (3 slots, export/import), PWA and offline, touch/keyboard/gamepad, World 1-1, tests |
 | **2 (done)** | Slopes, moving/falling/circling platforms, springs, power-ups (growth, spark, golden cape, star, speed shoes), sparks and acorns, shellback/nutling/moundmole, hidden walls, portals, bonus rooms, World 1-2, tests |
-| 3 | Complete World 1: 1-3 and 1-4, the World 1 boss (`Boss.js`), world progression |
+| **3 (done)** | World 1 complete: 1-3 and 1-4, thorns, canopies, boss gates, the Thornhorn boss with arena, health bar and boss music, world-clear screen, world medals, World 2 unlock |
 | 4 | Worlds 2–8 with their tilesets, music, and underwater and castle enemies |
 | 5 | Polish: more music, accessibility options, a time-attack mode, final ending |
 | 6 | iPhone deployment and checks on a real device |
@@ -271,13 +312,14 @@ The phases follow the project specification.
   (Phase 4).
 * **Sliding down slopes** is not implemented. It needs a DOWN input, which
   the touch layout does not have yet.
-* **Bosses** come in Phase 3.
+* **Bosses for Worlds 2–8** come with those worlds (Phase 4). `Boss.js` is
+  built to take more boss kinds.
 
-Remaining 30 levels, 4 per world:
+Levels, 4 per world (28 still to build):
 
 | World | Name (theme) | Levels |
 | --- | --- | --- |
-| 1 | Sunny Meadows (meadow) | 1-1 ✔, 1-2 ✔ built; 1-3, 1-4 (boss) |
+| 1 | Sunny Meadows (meadow) | 1-1 ✔, 1-2 ✔, 1-3 ✔, 1-4 ✔ (boss: Thornhorn) |
 | 2 | Crystal Caverns (cave) | 2-1 … 2-4 |
 | 3 | Golden Desert (desert) | 3-1 … 3-4 |
 | 4 | Ocean Kingdom (ocean) | 4-1 … 4-4 |

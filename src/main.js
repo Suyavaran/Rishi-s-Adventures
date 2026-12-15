@@ -15,7 +15,7 @@ import { buildMeadowBackground } from './gfx/Backgrounds.js';
 import { drawText } from './gfx/Font.js';
 import { TILE } from './engine/constants.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 
 function drawLoading(renderer, progress, text = 'LOADING') {
   const ctx = renderer.ctx;
@@ -249,6 +249,31 @@ function exposeDebugHooks(game) {
         sparks: lv.projectiles.filter((q) => q.alive && q.kind === 'spark').length,
         warping: !!lv.warp,
       };
+    },
+    get boss() {
+      const lv = game.scene && game.scene.level;
+      if (!lv || !lv.boss) return null;
+      const b = lv.boss;
+      return { kind: b.kind, state: b.state, hp: b.hp, sparkHits: b.sparkHits, fight: lv.bossFight, x: b.x, y: b.y, w: b.w, h: b.h };
+    },
+    /** Test hook: put Rishi just above the boss's back, falling (a real stomp follows). */
+    dropOnBoss() {
+      const lv = game.scene && game.scene.level;
+      if (!lv || !lv.boss) return false;
+      const p = lv.player;
+      const b = lv.boss;
+      p.x = b.cx - p.w / 2;
+      p.y = b.y - p.h - 4;
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.vx = 0;
+      p.vy = 120;
+      p.onGround = false;
+      return true;
+    },
+    /** World shown on the world map (null in other scenes). */
+    get mapWorld() {
+      return game.sceneName === 'worldmap' && game.scene ? game.scene.world : null;
     },
     get profile() {
       return game.profile && structuredClone(game.profile);

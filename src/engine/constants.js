@@ -71,6 +71,8 @@ export const SCORE = {
   life: 0,
   checkpoint: 0,
   levelClear: 2000,
+  bossHit: 1000,
+  bossDefeat: 5000,
   timeBonusPerSecondUnder: 10,
 };
 

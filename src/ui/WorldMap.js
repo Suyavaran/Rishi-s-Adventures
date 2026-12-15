@@ -1,5 +1,5 @@
 import { WORLDS, isLevelBuilt } from '../systems/LevelManager.js';
-import { isUnlocked } from '../systems/Progress.js';
+import { isUnlocked, isWorldCleared, worldProgress } from '../systems/Progress.js';
 import { drawText } from '../gfx/Font.js';
 import { panel } from './Menu.js';
 import { formatTime } from './HUD.js';
@@ -11,7 +11,7 @@ import { formatTime } from './HUD.js';
  *  JUMP/ENTER: play           BACK: title screen
  */
 export class WorldMapScene {
-  enter(game) {
+  enter(game, params = {}) {
     this.g = game;
     const prof = game.profile;
     const cur = prof.currentLevel || '1-1';
@@ -19,6 +19,13 @@ export class WorldMapScene {
     this.index = Number(cur[2]) - 1;
     this.t = 0;
     this.message = null;
+    // Just beat a world's boss: show the next world with a celebration.
+    this.celebrate = null;
+    if (params.celebrate && params.celebrate < 8) {
+      this.world = params.celebrate + 1;
+      this.index = 0;
+      this.celebrate = { from: params.celebrate, to: params.celebrate + 1, t: 3.2 };
+    }
     this.rects = [];
     game.audio.playMusic('title');
     game.touch.show(false);
@@ -64,6 +71,7 @@ export class WorldMapScene {
   frame(dt) {
     this.t += dt;
     if (this.message && (this.message.t -= dt) <= 0) this.message = null;
+    if (this.celebrate && (this.celebrate.t -= dt) <= 0) this.celebrate = null;
     const input = this.g.input;
     const a = this.g.audio;
     if (input.pressed('left') && this.index > 0) {
@@ -119,6 +127,28 @@ export class WorldMapScene {
     const top = Math.max(6, safe.top + 4);
     drawText(ctx, `WORLD ${this.world}`, W / 2, top, { align: 'center', scale: 2, color: '#ffe14a', outline: '#1a1030' });
     drawText(ctx, world.name.toUpperCase(), W / 2, top + 18, { align: 'center', color: '#ffffff', outline: '#1a1030' });
+    const cleared = isWorldCleared(this.g.profile, this.world);
+    const prog = worldProgress(this.g.profile, this.world);
+    const status = cleared ? 'WORLD CLEAR!' : open ? `${prog} / 4 LEVELS` : 'LOCKED';
+    drawText(ctx, status, W / 2, top + 28, { align: 'center', color: cleared ? '#ffe14a' : '#bfe6ff', outline: '#1a1030' });
+    // a medal for every world whose boss is beaten
+    for (let w = 1; w <= 8; w++) {
+      const mx = Math.round(W / 2 - 8 * 7 + (w - 1) * 14 + 3);
+      const my = top + 40;
+      const done = isWorldCleared(this.g.profile, w);
+      ctx.fillStyle = '#1a1030';
+      ctx.fillRect(mx - 1, my - 1, 10, 10);
+      ctx.fillStyle = done ? '#ffd23f' : w === this.world ? '#9ab0d0' : '#5a5a7a';
+      ctx.fillRect(mx, my, 8, 8);
+      if (done) {
+        ctx.fillStyle = '#fff6b0';
+        ctx.fillRect(mx + 1, my + 1, 3, 2);
+      }
+      if (w === this.world) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(mx, my + 10, 8, 1);
+      }
+    }
     const arrowY = top + 2;
     if (this.world > 1) {
       drawText(ctx, '<', Math.max(10, safe.left + 8), arrowY, { scale: 2, color: '#ffffff', outline: '#1a1030' });
@@ -184,6 +214,14 @@ export class WorldMapScene {
     drawText(ctx, 'BACK', Math.max(8, safe.left + 6), H - Math.max(12, safe.bottom + 10), { color: '#ffffff', outline: '#1a1030' });
     this.rects.push({ kind: 'back', x: 0, y: H - 30, w: 60, h: 30 });
 
+    if (this.celebrate && this.world === this.celebrate.to) {
+      const prev = WORLDS[this.celebrate.from - 1];
+      const lines = [`${prev.name.toUpperCase()} IS SAFE!`, `WORLD ${this.celebrate.to} UNLOCKED!`];
+      const mw = Math.min(W - 20, 200);
+      const my = Math.round(H * 0.3);
+      panel(ctx, W / 2 - mw / 2, my, mw, 28, '#fff8e8', '#1a1030');
+      lines.forEach((l, i) => drawText(ctx, l, W / 2, my + 6 + i * 10, { align: 'center', color: i ? '#c0306a' : '#1e2a6e' }));
+    }
     if (this.message) {
       const mw = Math.min(W - 20, this.message.text.length * 6 + 16);
       panel(ctx, W / 2 - mw / 2, H * 0.3, mw, 18, '#fff8e8', '#1a1030');

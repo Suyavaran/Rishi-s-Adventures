@@ -20,11 +20,13 @@ for (const world of readdirSync(root).sort()) {
     console.log(`\n${world}/${file}  "${level.name}"`);
     console.log(`  goal reachable: ${r.reachedGoal ? 'yes' : 'NO'}`);
     console.log(`  checkpoints reachable: ${r.checkpointIds.map((id) => `${id}=${r.reachedCheckpoints.has(id) ? 'yes' : 'NO'}`).join(', ')}`);
+    if (r.hasBoss) console.log(`  boss arena reachable: ${r.reachedArena ? 'yes' : 'NO'}`);
     console.log(`  coins reachable: ${r.coinTotal - r.unreachedCoins.length}/${r.coinTotal}`);
     console.log(`  standing spots reached: ${r.reachableNodes.size}/${r.standableNodes.size} (${unreachedStand} potentially unreachable)  [${ms}ms]`);
     for (const e of errors) console.log('  ERROR  ' + e);
     for (const w of warnings) console.log('  warn   ' + w);
     if (r.unreachedCoins.length) console.log('  warn   unreachable coins at ' + r.unreachedCoins.map((c) => c.join(',')).join(' '));
+    if (r.hasBoss && !r.reachedArena) failed = true;
     if (errors.length || !r.reachedGoal || r.checkpointIds.some((id) => !r.reachedCheckpoints.has(id))) failed = true;
   }
 }

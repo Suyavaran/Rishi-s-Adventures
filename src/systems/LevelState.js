@@ -8,6 +8,7 @@ import { Enemy } from '../entities/Enemy.js';
 import { PowerUp } from '../entities/PowerUp.js';
 import { Platform, Spring } from '../entities/Platform.js';
 import { Projectile } from '../entities/Projectile.js';
+import { Boss } from '../entities/Boss.js';
 
 const ENEMY_ACTIVATE_RANGE = 340;
 const DEATH_TIME = 2.4;
@@ -51,6 +52,9 @@ export class LevelState {
     this.portals = [];
     this.goal = null;
     this.spawn = null;
+    this.boss = null;
+    this.bossFight = null; // null (no boss) | 'idle' | 'active' | 'won'
+    this.arena = null;
     this.warp = null;
     this.multiCoin = new Map();
     this.activeCheckpoint = null;
@@ -96,11 +100,22 @@ export class LevelState {
         case 'portal':
           this.portals.push({ id: e.id, to: e.to, tx: e.x, ty: e.y, x: e.x * TILE - 2, y: (e.y + 1) * TILE - 34, w: 20, h: 34 });
           break;
+        case 'boss':
+          this.bossDef = e;
+          break;
         default:
           break;
       }
     }
     this.checkpoints.sort((a, b) => a.x - b.x);
+    // Boss arena: Rishi crossing `trigger` wakes the boss, shuts the gates and
+    // locks the camera to the arena until the boss is beaten.
+    if (levelData.arena && this.bossDef) {
+      const a = levelData.arena;
+      this.arena = { x0: a.x * TILE, x1: (a.x + a.w) * TILE, trigger: (a.trigger ?? a.x + 4) * TILE, id: 'arena', bg: null };
+      this.boss = new Boss(this.bossDef.kind, this.bossDef.x, this.bossDef.y, this.arena);
+      this.bossFight = 'idle';
+    }
     this.solids = [...this.platforms, ...this.springs];
 
     // Camera rooms (tile ranges); the main level is everything else.
@@ -143,6 +158,7 @@ export class LevelState {
 
   /** The camera room containing world x (bonus rooms), else the main area. */
   roomAt(x) {
+    if (this.bossFight === 'active') return this.arena;
     for (const r of this.rooms) if (x >= r.x0 && x < r.x1) return r;
     const main = { x0: 0, x1: this.map.pixelWidth, bg: null, id: 'main' };
     // the main area ends where the first room to the right begins
@@ -214,9 +230,11 @@ export class LevelState {
       }
     }
     if (p.hitCeiling && p.ceilingTile) this.hitBlock(p.ceilingTile.tx, p.ceilingTile.ty);
+    this.checkHazards();
 
     this.collectCoins();
     this.updateEnemies(dt, controls);
+    if (this.boss) this.updateBoss(dt, controls);
     this.updateProjectiles(dt);
     this.updateItems(dt);
     this.updateCheckpoints();
@@ -311,6 +329,41 @@ export class LevelState {
       this.map.set(tx, ty - 1, T.EMPTY);
       this.addCoins(1);
       this.emit('coinpop', x0 + TILE / 2, top - TILE);
+    }
+  }
+
+  /**
+   * Thorns hurt on contact. Standing on them bounces Rishi up (so he is never
+   * stuck on them); touching them from the side pushes him away.
+   */
+  checkHazards() {
+    const p = this.player;
+    if (p.dead || this.status !== 'playing') return;
+    const map = this.map;
+    const thorn = (tx, ty) => map.get(tx, ty) === T.THORNS;
+    const tx0 = Math.floor(p.x / TILE);
+    const tx1 = Math.floor((p.x + p.w - 0.01) / TILE);
+    const ty0 = Math.floor(p.y / TILE);
+    const ty1 = Math.floor((p.y + p.h - 0.01) / TILE);
+    const footRow = Math.floor((p.y + p.h + 1) / TILE);
+    let below = false;
+    for (let tx = tx0; tx <= tx1; tx++) if (thorn(tx, footRow)) below = true;
+    below = below && p.onGround;
+    let side = 0;
+    for (let ty = ty0; ty <= ty1; ty++) {
+      if (thorn(Math.floor((p.x - 1) / TILE), ty)) side = 1;
+      if (thorn(Math.floor((p.x + p.w + 1) / TILE), ty)) side = -1;
+    }
+    const above = p.hitCeiling && p.ceilingTile && thorn(p.ceilingTile.tx, p.ceilingTile.ty);
+    if (!below && !side && !above) return;
+    if (!p.invulnerable) this.hurtPlayer();
+    if (p.dead) return;
+    if (below) {
+      p.vy = -300;
+      p.onGround = false;
+      p.jumping = false;
+    } else if (side) {
+      p.vx = side * 120;
     }
   }
 
@@ -497,11 +550,91 @@ export class LevelState {
     this.emit('death', this.player.cx, this.player.y, { fell: !!fell });
   }
 
+  // ------------------------------------------------------------------- boss
+  updateBoss(dt, controls) {
+    const b = this.boss;
+    const p = this.player;
+    if (this.bossFight === 'idle' && !p.dead && p.cx >= this.arena.trigger) {
+      this.bossFight = 'active';
+      this.setGates(true);
+      b.wake();
+      this.emit('bossstart', b.cx, b.y, { name: b.name });
+    }
+    if (this.bossFight === 'idle') return;
+    b.update(dt, this.map, this);
+    if (this.bossFight === 'active' && b.state === 'gone') {
+      this.bossFight = 'won';
+      this.setGates(false);
+      this.emit('bossdefeated', p.cx, p.y);
+    }
+    if (!b.alive || p.dead || !aabbOverlap(p, b)) return;
+
+    const descending = p.vy > 0 || p.y > p.prevY;
+    const stomp = descending && p.prevY + p.h <= b.prevY + 12;
+    if (b.state === 'hurt') {
+      // still reeling: bounce off harmlessly
+      if (stomp) {
+        p.bounce(controls.jump, false);
+        p.y = Math.min(p.y, b.y - p.h);
+      }
+      return;
+    }
+    if (!b.dangerous) return;
+    if (p.starT > 0) {
+      this.onBossHit(b.hit(p.cx));
+      p.vx = p.cx < b.cx ? -160 : 160;
+      return;
+    }
+    if (stomp) {
+      const spin = p.spinning;
+      const defeated = b.hit(p.cx);
+      p.bounce(true, spin);
+      p.y = Math.min(p.y, b.y - p.h);
+      this.onBossHit(defeated);
+    } else if (!p.invulnerable) {
+      this.hurtPlayer();
+      if (!p.dead) {
+        p.vx = p.cx < b.cx ? -170 : 170;
+        p.vy = Math.min(p.vy, -160);
+        p.onGround = false;
+      }
+    }
+  }
+
+  onBossHit(defeated) {
+    const b = this.boss;
+    this.addScore(defeated ? SCORE.bossDefeat : SCORE.bossHit);
+    if (defeated) {
+      // clear the arena of hazards
+      for (const q of this.projectiles) if (!q.friendly) q.alive = false;
+      this.emit('bossdefeat', b.cx, b.y + b.h / 2, { name: b.name });
+    } else {
+      this.emit('bosshit', b.cx, b.y, { hp: b.hp });
+    }
+  }
+
+  /** Close (true) or open (false) the arena gates. */
+  setGates(close) {
+    const map = this.map;
+    for (let i = 0; i < map.data.length; i++) {
+      const id = map.data[i];
+      if (close && id === T.GATE_OPEN) map.data[i] = T.GATE;
+      else if (!close && id === T.GATE) map.data[i] = T.EMPTY;
+    }
+    // never shut Rishi inside a closing gate: push him into the arena
+    if (close) {
+      const p = this.player;
+      while (rectHitsSolid(map, p.x, p.y, p.w, p.h) && p.x < this.arena.x1) p.x += 1;
+      p.prevX = p.x;
+    }
+    this.emit(close ? 'gateclose' : 'gateopen', this.player.cx, this.player.y);
+  }
+
   // ------------------------------------------------------------ projectiles
   spawnProjectile(kind, x, y, vx, vy) {
     const pr = new Projectile(kind, x, y, vx, vy);
     this.projectiles.push(pr);
-    this.emit(kind === 'spark' ? 'sparkthrow' : 'throw', x, y);
+    if (kind !== 'wave') this.emit(kind === 'spark' ? 'sparkthrow' : 'throw', x, y);
     return pr;
   }
 
@@ -536,8 +669,22 @@ export class LevelState {
           break;
         }
         if (!pr.alive) continue;
+        const b = this.boss;
+        if (b && b.alive && b.awake && aabbOverlap(pr, b)) {
+          pr.alive = false;
+          const r = b.sparkHit(pr.cx);
+          if (r === 'blocked') this.emit('fizzle', pr.cx, pr.y);
+          else if (r === 'chip') this.emit('bosschip', pr.cx, pr.y, { hits: b.sparkHits });
+          else this.onBossHit(r === 'defeated');
+          continue;
+        }
         for (const q of this.projectiles) {
           if (q.alive && !q.friendly && aabbOverlap(pr, q)) {
+            if (q.cfg.sturdy) {
+              pr.alive = false;
+              this.emit('fizzle', pr.cx, pr.y);
+              break;
+            }
             q.alive = false;
             pr.alive = false;
             this.emit('fizzle', q.cx, q.y);

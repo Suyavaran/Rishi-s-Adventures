@@ -20,20 +20,32 @@ import { Rishi } from '../entities/Rishi.js';
  *  - springs are nodes whose moves start with the spring launch;
  *  - standing in a portal reaches its partner portal;
  *  - fake walls are simply not solid.
+ * Phase 3 terrain:
+ *  - thorns are never stood on, and any move that touches thorns is
+ *    discarded (it would hurt Rishi);
+ *  - boss gates are treated as open (the boss has been beaten), and the
+ *    analysis reports whether the boss arena itself can be reached.
  * Power-ups are NOT assumed (no cape gliding), so every result holds for
  * plain Rishi.
  *
  * Returns { reachedGoal, reachedCheckpoints:Set, reachableNodes:Set,
- *           standableNodes:Set, unreachedCoins:[[x,y]], coinTotal }
+ *           standableNodes:Set, unreachedCoins:[[x,y]], coinTotal,
+ *           hasBoss, reachedArena }
  */
 export function analyzeReachability(level, options = {}) {
   const map = TileMap.fromRows(level.rows, level.legend || {});
+  // assume the boss is beaten: closed gates are open
+  for (let i = 0; i < map.data.length; i++) if (map.data[i] === T.GATE) map.data[i] = T.EMPTY;
+  const isThorn = (tx, ty) => map.get(tx, ty) === T.THORNS;
   const ents = level.entities || [];
   const spawn = ents.find((e) => e.type === 'spawn');
   const goal = ents.find((e) => e.type === 'goal');
   const cps = ents.filter((e) => e.type === 'checkpoint');
   const portals = ents.filter((e) => e.type === 'portal');
   const maxNodes = options.maxNodes ?? 30000;
+  const boss = ents.find((e) => e.type === 'boss');
+  const arenaTrigger = boss && level.arena ? (level.arena.trigger ?? level.arena.x + 4) * TILE : null;
+  let reachedArena = false;
 
   const tkey = (tx, ty) => ty * map.width + tx;
   const standable = new Set();
@@ -41,7 +53,7 @@ export function analyzeReachability(level, options = {}) {
     for (let tx = 0; tx < map.width; tx++) {
       if (map.isSolid(tx, ty) || map.isSolid(tx, ty - 1)) continue;
       const onSlope = map.isSlope(tx, ty);
-      const above = map.isStandable(tx, ty + 1) && !map.isSlope(tx, ty + 1);
+      const above = map.isStandable(tx, ty + 1) && !map.isSlope(tx, ty + 1) && !isThorn(tx, ty + 1);
       if (onSlope || above) standable.add(tkey(tx, ty));
     }
   }
@@ -136,6 +148,14 @@ export function analyzeReachability(level, options = {}) {
     return c;
   };
 
+  const touchesThorns = (p) => {
+    const x0 = Math.floor((p.x - 1) / TILE);
+    const x1 = Math.floor((p.x + p.w + 1) / TILE);
+    const y0 = Math.floor((p.y - 1) / TILE);
+    const y1 = Math.floor((p.y + p.h + 1) / TILE);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (isThorn(tx, ty)) return true;
+    return false;
+  };
   const overlap = (p, r) => p.x < r.x + r.w && p.x + p.w > r.x && p.y < r.y + r.h && p.y + p.h > r.y;
   const controls = { left: false, right: false, down: false, run: false, jump: false, spin: false, jumpPressed: false, spinPressed: false, runPressed: false };
   const player = new Rishi(0, 0);
@@ -193,6 +213,8 @@ export function analyzeReachability(level, options = {}) {
       for (const r of cpRects) if (overlap(player, r)) reachedCheckpoints.add(r.id);
 
       if (player.y > map.pixelHeight) return; // fell in a pit
+      if (touchesThorns(player)) return; // would get hurt
+      if (arenaTrigger !== null && player.cx >= arenaTrigger) reachedArena = true;
       if (events.includes('spring')) {
         const s = springs.find((q) => Math.abs(q.x + TILE / 2 - player.cx) < TILE);
         if (s) push({ kind: 's', idx: s.idx });
@@ -252,5 +274,7 @@ export function analyzeReachability(level, options = {}) {
     unreachedCoins,
     coinTotal: coinTiles.size,
     checkpointIds: cps.map((c) => c.id),
+    hasBoss: !!boss,
+    reachedArena,
   };
 }

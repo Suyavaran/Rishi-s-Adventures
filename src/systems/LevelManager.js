@@ -1,8 +1,11 @@
 import { CHAR_TO_TILE, TILE_DEFS, T } from '../engine/Tiles.js';
 import { ENEMY_KINDS } from '../entities/Enemy.js';
 import { PLATFORM_PATHS } from '../entities/Platform.js';
+import { BOSS_KINDS } from '../entities/Boss.js';
 import level_1_1 from '../levels/world1/1-1.json' with { type: 'json' };
 import level_1_2 from '../levels/world1/1-2.json' with { type: 'json' };
+import level_1_3 from '../levels/world1/1-3.json' with { type: 'json' };
+import level_1_4 from '../levels/world1/1-4.json' with { type: 'json' };
 
 /**
  * Level registry, world metadata, progression order and level validation.
@@ -27,11 +30,13 @@ export const LEVEL_ORDER = WORLDS.flatMap((w) => w.levels);
 export const LEVELS = {
   '1-1': level_1_1,
   '1-2': level_1_2,
+  '1-3': level_1_3,
+  '1-4': level_1_4,
 };
 
 /** Things a level file may reference, used for "missing asset" validation. */
 export const KNOWN_THEMES = ['meadow'];
-export const KNOWN_MUSIC = ['title', 'meadow', 'ridge'];
+export const KNOWN_MUSIC = ['title', 'meadow', 'ridge', 'grove'];
 export const DECO_KINDS = ['bush', 'bigbush', 'flowers', 'tulips', 'fence', 'tree', 'rock', 'mushrooms'];
 
 export function getLevel(id) {
@@ -180,8 +185,44 @@ export function validateLevel(level) {
     }
   }
 
+  // Phase 3: bosses and their arenas
+  const bosses = ents.filter((e) => e.type === 'boss');
+  const lvNum = parseLevelId(level.id)?.level;
+  if (lvNum === 4 && bosses.length === 0) err('the last level of a world needs a boss');
+  if (bosses.length > 1) err('only one boss per level');
+  let gateOpen = 0;
+  let gateClosed = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (at(x, y) === T.GATE_OPEN) gateOpen++;
+      if (at(x, y) === T.GATE) gateClosed++;
+    }
+  }
+  for (const b of bosses) {
+    if (!BOSS_KINDS[b.kind]) err(`unknown boss kind "${b.kind}"`);
+    standsOnGround(b, `boss "${b.kind}"`);
+    const a = level.arena;
+    if (!a || !Number.isInteger(a.x) || !Number.isInteger(a.w)) {
+      err('a boss needs an arena {x, w, trigger}');
+      continue;
+    }
+    // wider than the widest view (560px) so nothing outside it shows
+    if (a.w < 36) err(`boss arena must be at least 36 tiles wide (is ${a.w})`);
+    if (a.x < 0 || a.x + a.w > w) err('boss arena leaves the map');
+    const trig = a.trigger ?? a.x + 4;
+    if (!(trig > a.x && trig < a.x + a.w)) err('arena trigger must be inside the arena');
+    if (!(b.x > a.x && b.x < a.x + a.w)) err('boss must start inside its arena');
+    if (b.x <= trig) err('boss must start to the right of the arena trigger');
+    if (gateOpen === 0) err('boss arena needs an entrance gate ("!")');
+    if (gateClosed === 0) err('boss arena needs an exit gate ("|")');
+    if (goals[0] && goals[0].x < a.x + a.w) err('the goal must be beyond the arena exit gate');
+    if (spawns[0] && spawns[0].x >= a.x) err('spawn must be before the arena');
+  }
+  if ((gateOpen || gateClosed) && bosses.length === 0) err('gates are only for boss arenas');
+  if (level.arena && bosses.length === 0) err('arena without a boss');
+
   for (const e of ents) {
-    if (!['spawn', 'goal', 'checkpoint', 'enemy', 'deco', 'sign', 'platform', 'spring', 'portal'].includes(e.type)) err(`unknown entity type "${e.type}"`);
+    if (!['spawn', 'goal', 'checkpoint', 'enemy', 'deco', 'sign', 'platform', 'spring', 'portal', 'boss'].includes(e.type)) err(`unknown entity type "${e.type}"`);
     if (!inBounds(e)) err(`${e.type} out of bounds at ${e.x},${e.y}`);
     if (e.type === 'enemy') {
       if (!ENEMY_KINDS[e.kind]) err(`unknown enemy kind "${e.kind}"`);
@@ -197,6 +238,7 @@ export function validateLevel(level) {
       // (bricks are exempt: rolling shells and spin jumps can break them)
       if ((d.bump || d.hidden) && !d.breakable && solid(x, y + 1)) warn(`block at ${x},${y} cannot be hit from below`);
       if (d.slope && !solid(x, y + 1) && !slope(x, y + 1)) warn(`slope at ${x},${y} has no ground under it`);
+      if (at(x, y) === T.TRUNK && y < h - 1 && !standable(x, y + 1) && at(x, y + 1) !== T.TRUNK) warn(`tree trunk at ${x},${y} floats in the air`);
     }
   }
   let floorCols = 0;

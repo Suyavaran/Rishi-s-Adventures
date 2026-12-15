@@ -84,6 +84,75 @@ export class LevelRenderer {
     }
   }
 
+  drawBoss(ctx, b, camX, camY, alpha) {
+    const set = this.art.sprites[b.kind];
+    if (!set) return;
+    const t = b.t;
+    let pose = 'walk0';
+    let dx = 0;
+    switch (b.state) {
+      case 'sleep':
+        pose = 'walk0';
+        break;
+      case 'intro':
+        pose = 'windup';
+        dx = Math.floor(t * 30) % 2 ? 1 : -1;
+        break;
+      case 'walk':
+        pose = Math.floor(t * 6) % 2 ? 'walk1' : 'walk0';
+        break;
+      case 'windup':
+        pose = 'windup';
+        dx = Math.floor(t * 24) % 2 ? 1 : -1;
+        break;
+      case 'charge':
+        pose = Math.floor(t * 14) % 2 ? 'charge1' : 'charge0';
+        break;
+      case 'stunned':
+        pose = 'stun';
+        break;
+      case 'crouch':
+        pose = 'crouch';
+        break;
+      case 'leap':
+        pose = 'leap';
+        break;
+      default:
+        pose = 'hurt';
+    }
+    // flicker while hurt
+    if (b.state === 'hurt' && Math.floor(t * 20) % 2) return;
+    const img = set[pose][b.dir > 0 ? 'right' : 'left'];
+    const x = lerp(b.prevX, b.x, alpha) + b.w / 2 - camX;
+    const y = lerp(b.prevY, b.y, alpha) + b.h - camY;
+    if (b.state === 'defeated') {
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y - img.height / 2));
+      ctx.scale(1, -1);
+      ctx.drawImage(img, -Math.floor(img.width / 2), -Math.floor(img.height / 2));
+      ctx.restore();
+      return;
+    }
+    ctx.drawImage(img, Math.round(x - img.width / 2 + dx), Math.round(y - img.height + 1));
+    if (b.state === 'sleep') {
+      // snoring
+      const k = Math.floor(t * 1.5) % 3;
+      for (let i = 0; i <= k; i++) drawText(ctx, 'Z', Math.round(x - 8 + i * 7), Math.round(y - img.height - 6 - i * 7), { color: '#ffffff', outline: '#1a1030' });
+    } else if (b.state === 'stunned') {
+      // dizzy stars circling the head
+      const hx = x + (b.dir > 0 ? 14 : -14);
+      const hy = y - img.height + 4;
+      for (let i = 0; i < 3; i++) {
+        const a = t * 6 + (i * Math.PI * 2) / 3;
+        const sx = Math.round(hx + Math.cos(a) * 10);
+        const sy = Math.round(hy + Math.sin(a) * 3);
+        ctx.fillStyle = i % 2 ? '#ffe14a' : '#ffffff';
+        ctx.fillRect(sx - 1, sy, 3, 1);
+        ctx.fillRect(sx, sy - 1, 1, 3);
+      }
+    }
+  }
+
   drawRishi(ctx, level, camX, camY, alpha, realTime) {
     const p = level.player;
     const art = this.art;
@@ -183,9 +252,29 @@ export class LevelRenderer {
             src = ts.platform(l, r);
             break;
           }
-          case T.COIN:
+          case T.CANOPY: {
+            const l = map.get(tx - 1, ty) !== T.CANOPY;
+            const r = map.get(tx + 1, ty) !== T.CANOPY;
+            src = ts.canopy(l, r);
+            break;
+          }
+          case T.GATE_OPEN:
+            continue; // raised out of sight until the fight starts
+          case T.COIN: {
+            // a coin set into a secret wall is drawn in front of wall-coloured
+            // ground (a hint), not over a hole showing the sky
+            const n = [map.get(tx - 1, ty), map.get(tx + 1, ty), map.get(tx, ty - 1)];
+            if (n.includes(T.FAKE_WALL)) {
+              const k = [idx - 1, idx + 1, idx - map.width].find((j) => map.data[j] === T.FAKE_WALL);
+              const see = level.secretRegion && level.secretRegion[k] === level.activeSecret;
+              const g = ts.ground(15, this.variants[idx]);
+              if (see) ctx.globalAlpha = 0.4;
+              ctx.drawImage(tsc, g[0], g[1], TILE, TILE, tx * TILE - camX, ty * TILE - camY, TILE, TILE);
+              ctx.globalAlpha = 1;
+            }
             src = ts.coin((anim + tx) % 4);
             break;
+          }
           default:
             // every "?"-style block (coin, heart, power-ups...) is a gem
             src = def.contents && def.solid ? ts.gem(Math.floor(this.time * 4) % 4) : ts[id];
@@ -286,6 +375,9 @@ export class LevelRenderer {
         ctx.drawImage(img, sx - Math.floor(img.width / 2) + dx, sy - img.height + 1);
       }
     }
+
+    // ---- boss
+    if (level.boss && level.boss.state !== 'gone') this.drawBoss(ctx, level.boss, camX, camY, alpha);
 
     // ---- projectiles
     for (const pr of level.projectiles || []) {

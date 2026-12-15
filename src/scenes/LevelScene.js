@@ -1,5 +1,5 @@
 import { LevelState } from '../systems/LevelState.js';
-import { getLevel, worldOf, isLevelBuilt } from '../systems/LevelManager.js';
+import { getLevel, worldOf, isLevelBuilt, parseLevelId, WORLDS } from '../systems/LevelManager.js';
 import { recordCheckpoint, completeLevel, gameOver, syncStats, startLevel } from '../systems/Progress.js';
 import { Camera } from '../engine/Camera.js';
 import { ParticleSystem } from '../systems/ParticleSystem.js';
@@ -58,6 +58,9 @@ export class LevelScene {
     this.particles.clear();
     this.mode = 'intro';
     this.modeT = 0;
+    this.shakeT = 0;
+    this.shakeMag = 0;
+    this.banner = null;
     this.g.audio.playMusic(this.levelMusic);
     this.updateControlsVisibility();
   }
@@ -67,14 +70,27 @@ export class LevelScene {
     const lv = this.level;
     const room = lv.roomAt(lv.player.cx);
     if (snap || !this.room || room.x0 !== this.room.x0 || room.x1 !== this.room.x1) {
+      // boss arenas lock (and unlock) with a smooth glide; rooms cut
+      const ease = !snap && (room.id === 'arena' || (this.room && this.room.id === 'arena'));
       this.room = room;
-      this.camera.setBounds(room.x1, lv.map.pixelHeight, room.x0);
+      this.camera.setBounds(room.x1, lv.map.pixelHeight, room.x0, ease);
       if (snap) this.camera.snapTo(lv.player);
     }
   }
 
   get levelMusic() {
+    if (this.level && this.level.bossFight === 'active') return 'boss';
     return this.data.music || 'meadow';
+  }
+
+  /** The last level of a world (the boss level). */
+  get isBossLevel() {
+    return parseLevelId(this.levelId)?.level === 4;
+  }
+
+  shake(mag, time) {
+    this.shakeMag = Math.max(this.shakeMag, mag);
+    this.shakeT = Math.max(this.shakeT, time);
   }
 
   updateControlsVisibility() {
@@ -170,6 +186,8 @@ export class LevelScene {
       this.camera.prevY = this.camera.y;
     }
     this.particles.update(dt);
+    if (this.shakeT > 0) this.shakeT -= dt;
+    if (this.banner && (this.banner.t -= dt) <= 0) this.banner = null;
 
     if (lv.status === 'dead') this.onDead();
     else if (lv.status === 'finished') this.onFinished();
@@ -306,9 +324,59 @@ export class LevelScene {
           a.playMusic('death');
           this.g.touch.show(false);
           break;
+        // ---- boss fight
+        case 'bossstart':
+          a.play('gateclose');
+          a.play('bossroar');
+          a.playMusic('boss');
+          this.shake(2, 0.5);
+          this.banner = { text: e.name, sub: 'STOMP IT WHEN IT IS DIZZY!', t: 2.2 };
+          break;
+        case 'bosscharge':
+        case 'bossleap':
+          a.play(e.type);
+          fx.dust(e.x, e.y, 0);
+          break;
+        case 'bossbonk':
+          a.play('bossbonk');
+          fx.stars(e.x, e.y);
+          this.shake(3, 0.35);
+          break;
+        case 'bossquake':
+          a.play('bossquake');
+          fx.landing(e.x - 14, e.y);
+          fx.landing(e.x + 14, e.y);
+          this.shake(4, 0.4);
+          break;
+        case 'bosshit':
+          a.play('bosshit');
+          fx.stars(e.x, e.y);
+          fx.text(e.x, e.y - 12, e.hp === 1 ? 'ONE MORE!' : 'OUCH!', '#ff9ac0');
+          this.shake(2, 0.25);
+          break;
+        case 'bosschip':
+          a.play('bosschip');
+          fx.sparkle(e.x, e.y, 3);
+          break;
+        case 'bossdefeat':
+          a.stopMusic();
+          a.play('bossdefeat');
+          fx.poof(e.x, e.y);
+          fx.stars(e.x, e.y);
+          fx.sparkle(e.x, e.y, 14);
+          this.shake(5, 0.8);
+          break;
+        case 'bossdefeated':
+          a.play('gateopen');
+          a.playMusic(this.levelMusic);
+          this.banner = { text: 'GATE OPEN!', sub: 'RUN TO THE GOAL!', t: 2.2 };
+          break;
+        case 'gateclose':
+        case 'gateopen':
+          break; // sounds are played with bossstart / bossdefeated
         case 'goal':
           a.stopMusic();
-          a.playMusic('clear');
+          a.playMusic(this.isBossLevel ? 'worldclear' : 'clear');
           fx.stars(e.x, e.y);
           fx.sparkle(e.x, e.y - 30, 12);
           this.g.touch.show(false);
@@ -359,13 +427,15 @@ export class LevelScene {
       newBest: res.newBest && !!prev,
       firstClear: !prev,
       next: res.next,
+      worldClear: this.isBossLevel ? worldOf(this.levelId) : null,
     };
     this.mode = 'clear';
     this.modeT = 0;
     this.updateControlsVisibility();
     const items = [];
     if (res.next && isLevelBuilt(res.next)) items.push({ label: `PLAY ${res.next}`, onSelect: () => this.g.go('level', { levelId: res.next }) });
-    items.push({ label: 'WORLD MAP', onSelect: () => this.g.go('worldmap', {}) });
+    const celebrate = this.isBossLevel && !prev ? parseLevelId(this.levelId).world : null;
+    items.push({ label: 'WORLD MAP', onSelect: () => this.g.go('worldmap', celebrate ? { celebrate } : {}) });
     items.push({ label: 'PLAY AGAIN', onSelect: () => this.g.go('level', { levelId: this.levelId }) });
     this.endMenu = new MenuList(items, { width: 150, rowH: 16 });
   }
@@ -380,11 +450,17 @@ export class LevelScene {
     }
     const a = this.mode === 'play' ? alpha : 1;
     const cam = this.camera.renderPos(a);
+    if (this.shakeT > 0 && this.mode === 'play') {
+      const m = Math.ceil(this.shakeMag * Math.min(1, this.shakeT * 4));
+      cam.x += Math.round((Math.random() * 2 - 1) * m);
+      cam.y += Math.round((Math.random() * 2 - 1) * m);
+    } else this.shakeMag = 0;
     this.renderer.render(ctx, view, this.level, cam, a, { realTime: this.realTime });
     this.particles.render(ctx, cam.x, cam.y, this.g.art);
     const reserve = this.g.touch.enabled ? 30 : 0;
     this.hud.render(ctx, view, this.level, view.safe, reserve);
 
+    if (this.banner && this.mode === 'play') this.renderBanner(ctx, view);
     if (this.mode === 'intro') this.renderIntro(ctx, view);
     else if (this.mode === 'paused') this.pauseMenu.render(ctx, view);
     else if (this.mode === 'clear') this.renderClear(ctx, view);
@@ -406,6 +482,19 @@ export class LevelScene {
     ctx.globalAlpha = 1;
   }
 
+  renderBanner(ctx, view) {
+    const b = this.banner;
+    const fade = Math.min(1, b.t * 3);
+    ctx.globalAlpha = fade;
+    // just under the HUD (and the boss health bar), clear of the action
+    const y = Math.max(view.safe.top, 3) + 44;
+    ctx.fillStyle = 'rgba(26,16,48,0.5)';
+    ctx.fillRect(0, y - 4, view.w, 32);
+    drawText(ctx, b.text, view.w / 2, y, { align: 'center', scale: 2, color: '#ff9ac0', outline: '#1a1030' });
+    drawText(ctx, b.sub, view.w / 2, y + 19, { align: 'center', color: '#ffffff' });
+    ctx.globalAlpha = 1;
+  }
+
   renderClear(ctx, view) {
     const info = this.clearInfo;
     const w = 220;
@@ -414,7 +503,8 @@ export class LevelScene {
     const y = Math.round(view.h / 2 - h / 2);
     panel(ctx, x, y, w, h);
     const bounce = Math.round(Math.sin(this.modeT * 5) * 2);
-    drawText(ctx, 'COURSE CLEAR!', view.w / 2, y + 10 + bounce, { align: 'center', scale: 2, color: '#ffe14a', shadow: '#1a1030' });
+    const title = info.worldClear ? `WORLD ${info.worldClear.id} CLEAR!` : 'COURSE CLEAR!';
+    drawText(ctx, title, view.w / 2, y + 10 + bounce, { align: 'center', scale: 2, color: '#ffe14a', shadow: '#1a1030' });
     const rows = [
       ['TIME', formatTime(info.time) + (info.newBest ? '  BEST!' : '')],
       ['COINS', `${info.coins} / ${info.totalCoins}`],
@@ -424,7 +514,11 @@ export class LevelScene {
       drawText(ctx, k, x + 18, y + 36 + i * 11, { color: '#bfe6ff' });
       drawText(ctx, v, x + w - 18, y + 36 + i * 11, { color: '#ffffff', align: 'right' });
     });
-    if (info.next && !isLevelBuilt(info.next)) {
+    if (info.worldClear) {
+      const nw = WORLDS[info.worldClear.id];
+      drawText(ctx, `${info.worldClear.name.toUpperCase()} IS SAFE!`, view.w / 2, y + 72, { align: 'center', color: '#7dff7a' });
+      if (nw) drawText(ctx, `WORLD ${nw.id}: ${nw.name.toUpperCase()} UNLOCKED`, view.w / 2, y + 81, { align: 'center', color: '#bfe6ff' });
+    } else if (info.next && !isLevelBuilt(info.next)) {
       drawText(ctx, `LEVEL ${info.next} UNLOCKED`, view.w / 2, y + 72, { align: 'center', color: '#7dff7a' });
       drawText(ctx, '(COMING IN THE NEXT UPDATE)', view.w / 2, y + 81, { align: 'center', color: '#8a8aa8' });
     }

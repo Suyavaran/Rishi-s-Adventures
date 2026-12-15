@@ -5,10 +5,13 @@ import { moveBody } from '../engine/Collision.js';
  *  spark - Rishi's projectile power-up: a bouncing star-spark that defeats
  *          enemies. Thrown with the RUN button.
  *  acorn - thrown in an arc by nutlings; hurts Rishi, breaks on the ground.
+ *  wave  - a shockwave the boss sends along the ground when it lands; it
+ *          slides until it hits a wall. Jump over it. Sparks cannot stop it.
  */
 export const PROJECTILE_KINDS = {
   spark: { w: 8, h: 8, gravity: 1000, maxFall: 380, bounceVy: -210, life: 1.6, friendly: true },
   acorn: { w: 8, h: 8, gravity: 700, maxFall: 360, bounceVy: 0, life: 3, friendly: false },
+  wave: { w: 12, h: 10, gravity: 900, maxFall: 400, bounceVy: 0, life: 3.5, friendly: false, slides: true, sturdy: true },
 };
 
 export class Projectile {
@@ -51,7 +54,10 @@ export class Projectile {
       return;
     }
     if (this.onGround) {
-      if (k.bounceVy) {
+      if (k.slides) {
+        this.vx = vx;
+        this.vy = 0;
+      } else if (k.bounceVy) {
         this.vy = k.bounceVy;
         this.vx = vx;
         this.onGround = false;

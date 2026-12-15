@@ -28,6 +28,12 @@ export const T = Object.freeze({
   GEM_CAPE: 22,
   GEM_STAR: 23,
   GEM_SPEED: 24,
+  // Phase 3
+  THORNS: 25, // 'x' bramble: solid, hurts on touch
+  CANOPY: 26, // '~' leafy treetop: one-way platform
+  TRUNK: 27, // 't' tree trunk: scenery only (not solid)
+  GATE: 28, // '|' boss gate: solid until the boss is beaten
+  GATE_OPEN: 29, // '!' raised boss gate: open until the boss fight starts
 });
 
 /**
@@ -42,6 +48,9 @@ export const T = Object.freeze({
  *              tile's left and right edges. Slopes are walked on from above
  *              only; the tile under a slope should be ground.
  * fake       - drawn like ground but not solid (secret passages)
+ * hazard     - hurts Rishi when he touches it (thorns)
+ * gate       - boss-arena gate: 'closed' opens when the boss is defeated,
+ *              'open' closes when the fight starts
  */
 export const TILE_DEFS = {
   [T.EMPTY]: { name: 'empty', char: '.' },
@@ -69,6 +78,11 @@ export const TILE_DEFS = {
   [T.GEM_CAPE]: { name: 'gem-cape', char: 'C', solid: true, bump: true, contents: 'cape' },
   [T.GEM_STAR]: { name: 'gem-star', char: '*', solid: true, bump: true, contents: 'star' },
   [T.GEM_SPEED]: { name: 'gem-speed', char: 'Z', solid: true, bump: true, contents: 'speed' },
+  [T.THORNS]: { name: 'thorns', char: 'x', solid: true, hazard: true },
+  [T.CANOPY]: { name: 'canopy', char: '~', oneWay: true },
+  [T.TRUNK]: { name: 'trunk', char: 't' },
+  [T.GATE]: { name: 'gate', char: '|', solid: true, gate: 'closed' },
+  [T.GATE_OPEN]: { name: 'gate-open', char: '!', gate: 'open' },
 };
 
 /** Surface y (world px) of slope tile (tx, ty) at world x, or null. */

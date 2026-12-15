@@ -68,5 +68,31 @@ export class HUD {
     // score + time
     drawText(ctx, String(st.score).padStart(7, '0'), R, T + 1, { align: 'right', color: '#ffffff', outline: '#1a1030' });
     drawText(ctx, `TIME ${formatTime(level.time)}`, R, T + 11, { align: 'right', color: '#bfe6ff', outline: '#1a1030' });
+
+    // boss health: name + one segment per hit, sparks fill the current one
+    const b = level.boss;
+    if (b && level.bossFight === 'active' && b.state !== 'gone') {
+      const segW = 26;
+      const bw = b.maxHp * segW + (b.maxHp - 1) * 2;
+      const bx = Math.round(view.w / 2 - bw / 2);
+      const by = T + 22;
+      drawText(ctx, b.name, view.w / 2, by, { align: 'center', color: '#ff9ac0', outline: '#1a1030' });
+      for (let i = 0; i < b.maxHp; i++) {
+        const x = bx + i * (segW + 2);
+        ctx.fillStyle = '#1a1030';
+        ctx.fillRect(x - 1, by + 9, segW + 2, 6);
+        ctx.fillStyle = '#4a2a4a';
+        ctx.fillRect(x, by + 10, segW, 4);
+        let frac = 0;
+        if (i < b.hp - 1) frac = 1;
+        else if (i === b.hp - 1) frac = 1 - b.sparkHits / b.cfg.sparksPerHit;
+        if (frac > 0) {
+          ctx.fillStyle = b.state === 'hurt' && Math.floor(level.time * 12) % 2 ? '#ffffff' : '#ff4a8a';
+          ctx.fillRect(x, by + 10, Math.max(1, Math.round(segW * frac)), 4);
+          ctx.fillStyle = '#ffb0d0';
+          ctx.fillRect(x, by + 10, Math.max(1, Math.round(segW * frac)), 1);
+        }
+      }
+    }
   }
 }

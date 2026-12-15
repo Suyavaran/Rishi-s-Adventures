@@ -659,6 +659,117 @@ function poof() {
   return p.toCanvas();
 }
 
+// ------------------------------------------------------ Phase 3: World 1 boss
+
+/**
+ * THORNHORN: a big plum-shelled rhino beetle with a crown of brambles and a
+ * curved horn. Faces LEFT. 54 x 42, feet on the bottom row.
+ * pose: walk0 walk1 windup charge0 charge1 stun crouch leap hurt
+ */
+function thornhorn(pose) {
+  const p = new Painter(54, 42);
+  const crouch = pose === 'crouch' ? 4 : 0;
+  const headDown = pose === 'windup' || pose === 'charge0' || pose === 'charge1' ? 4 : 0;
+  const by = 22 + crouch;
+  // legs (behind the body)
+  const leg = (x, y, len, col) => p.rect(x, y, 3, len, col);
+  const legY = by + 9;
+  const stance = {
+    walk0: [0, 2, 0],
+    walk1: [2, 0, 2],
+    charge0: [-2, 3, -2],
+    charge1: [3, -2, 3],
+    leap: [0, 0, 0],
+  }[pose] || [0, 0, 0];
+  const legLen = pose === 'leap' ? 12 : pose === 'crouch' ? 4 : 9;
+  [[18, stance[0]], [30, stance[1]], [42, stance[2]]].forEach(([x, dx]) => {
+    leg(x + dx, legY, legLen, '#3a1a3a');
+    p.rect(x + dx - 1, legY + legLen - 1, 5, 2, '#24102a');
+  });
+  // shell
+  p.ellipse(33, by, 19, 14, (nx, ny) => {
+    const d = nx * 0.55 + ny * 0.85;
+    if (d < -0.55) return '#f0a6d8';
+    if (d < -0.15) return '#c0509a';
+    if (d > 0.55) return '#5a1a4a';
+    return '#8e2e72';
+  }, (x, y) => y <= by + 10);
+  // shell seam and spots
+  for (let y = by - 13; y <= by + 9; y++) if (p.opaque(34, y)) p.set(34, y, '#4a123c');
+  for (const [x, y] of [[27, by - 6], [41, by - 4], [29, by + 3], [44, by + 4]]) {
+    p.set(x, y, '#ffd0ec');
+    p.set(x + 1, y, '#e88ac8');
+  }
+  // belly rim
+  for (let x = 16; x <= 50; x++) if (p.opaque(x, by + 10)) p.set(x, by + 10, '#3a1030');
+  // bramble crown along the top of the shell
+  for (let x = 20; x <= 46; x++) {
+    const top = by - Math.round(Math.sqrt(Math.max(0, 1 - ((x - 33) / 19) ** 2)) * 14);
+    p.set(x, top - 1, (x % 3 === 0) ? '#2e6330' : '#3e8a3a');
+    p.set(x, top - 2, (x % 4 === 1) ? '#4aa84a' : null);
+    if (x % 5 === 0) {
+      p.set(x, top - 3, '#f4e6d0');
+      p.set(x, top - 4, '#ffffff');
+    }
+    if (x % 9 === 4) {
+      p.set(x, top - 3, '#ff6a9a');
+      p.set(x + 1, top - 3, '#ff9ac0');
+    }
+  }
+  // head
+  const hy = by + 2 + headDown;
+  p.ellipse(13, hy, 9, 7.5, shade3('#9a5a9a', '#6a2a6a', '#3e123e'));
+  // horn: curves up and forward
+  const hornTip = headDown ? [1, hy - 4] : [3, hy - 14];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const x = Math.round(12 + (hornTip[0] - 12) * t);
+    const y = Math.round(hy - 4 + (hornTip[1] - (hy - 4)) * t - Math.sin(t * Math.PI) * 2);
+    const r = Math.max(0, Math.round(2.5 * (1 - t)));
+    for (let dx = -r; dx <= r; dx++) p.set(x + dx, y, dx < 0 ? '#fff4dc' : '#e8d0a8');
+    p.set(x, y + 1, '#b89a70');
+  }
+  // eye
+  const ex = 9;
+  const ey = hy - 1;
+  if (pose === 'stun') {
+    p.set(ex - 1, ey - 1, '#ffffff');
+    p.set(ex + 1, ey + 1, '#ffffff');
+    p.set(ex + 1, ey - 1, '#ffffff');
+    p.set(ex - 1, ey + 1, '#ffffff');
+    p.set(ex, ey, '#ffffff');
+  } else if (pose === 'hurt') {
+    p.rect(ex - 2, ey, 4, 1, '#ffffff');
+    p.rect(6, hy + 3, 4, 2, '#2a0a1a');
+  } else {
+    p.rect(ex - 2, ey - 1, 4, 3, '#ffe14a');
+    p.rect(ex - 1, ey, 2, 2, '#1a0a10');
+    // angry brow
+    p.set(ex - 3, ey - 3, '#24102a');
+    p.set(ex - 2, ey - 2, '#24102a');
+    p.set(ex - 1, ey - 2, '#24102a');
+    p.set(ex, ey - 2, '#24102a');
+    p.set(ex + 1, ey - 1, '#24102a');
+  }
+  // nostril steam while winding up
+  if (pose === 'windup') {
+    p.set(2, hy + 3, '#ffffff');
+    p.set(1, hy + 2, '#e0e0ff');
+    p.set(0, hy + 4, '#ffffff');
+  }
+  return finish(p, '#1a0818');
+}
+
+/** Ground shockwave sent out when Thornhorn lands. */
+function shockwave(frame) {
+  const p = new Painter(14, 11);
+  for (let x = 0; x < 14; x++) {
+    const hgt = Math.round(3 + Math.abs(Math.sin((x + frame * 3) * 0.7)) * 6);
+    for (let y = 11 - hgt; y < 11; y++) p.set(x, y, y === 11 - hgt ? '#ffffff' : y < 11 - hgt + 3 ? '#ffe14a' : '#ff9c3f');
+  }
+  return finish(p, '#7a2a10');
+}
+
 export function buildSprites() {
   const pair = (c) => ({ left: c, right: flipCanvas(c) });
   return {
@@ -684,7 +795,11 @@ export function buildSprites() {
     projectile: {
       spark: [0, 1, 2, 3].map((f) => sparkShot(f)),
       acorn: [acorn(0), acorn(1)],
+      wave: [shockwave(0), shockwave(1)],
     },
+    thornhorn: Object.fromEntries(
+      ['walk0', 'walk1', 'windup', 'charge0', 'charge1', 'stun', 'crouch', 'leap', 'hurt'].map((k) => [k, pair(thornhorn(k))]),
+    ),
     lift: {
       move: { l: liftPiece('move', 'l'), m: liftPiece('move', 'm'), r: liftPiece('move', 'r') },
       fall: { l: liftPiece('fall', 'l'), m: liftPiece('fall', 'm'), r: liftPiece('fall', 'r') },

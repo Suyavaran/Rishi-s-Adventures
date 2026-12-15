@@ -34,6 +34,7 @@ for (const [id, level] of Object.entries(LEVELS)) {
       const r = analyzeReachability(level);
       expect(r.reachedGoal).toBe(true);
       for (const id of r.checkpointIds) expect(r.reachedCheckpoints.has(id)).toBe(true);
+      if (r.hasBoss) expect(r.reachedArena).toBe(true);
       // Coins should essentially all be reachable (allow none missing).
       expect(r.unreachedCoins).toEqual([]);
     }, 30_000);

@@ -210,11 +210,96 @@ function paintCoin(p, ox, oy, frame) {
   }
 }
 
+/** Bramble: a tangle of dark vines with pale thorns pointing up and out. */
+function paintThorns(p, ox, oy) {
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const n = hash2(x, y, 13);
+      let c = (x + y * 2) % 7 < 2 ? '#1e4a28' : (x * 2 + y) % 9 < 2 ? '#4a7a2c' : '#2e6330';
+      if (n > 0.9) c = '#163a20';
+      p.set(ox + x, oy + y, c);
+    }
+  }
+  // top row of thorns (the dangerous side)
+  for (let i = 0; i < 4; i++) {
+    const bx = ox + 1 + i * 4;
+    p.set(bx + 1, oy, '#f4e6d0');
+    p.set(bx + 1, oy + 1, '#e8c8a8');
+    p.set(bx, oy + 2, '#c86a8a');
+    p.set(bx + 2, oy + 2, '#c86a8a');
+    p.set(bx + 1, oy + 2, '#a8506e');
+  }
+  // side thorns
+  for (const y of [5, 11]) {
+    p.set(ox, oy + y, '#f4e6d0');
+    p.set(ox + TILE - 1, oy + y + 2, '#f4e6d0');
+  }
+  // a little pink bud
+  p.set(ox + 7, oy + 8, '#ff8ab0');
+  p.set(ox + 8, oy + 8, '#ffb0cc');
+  p.set(ox + 7, oy + 9, '#d0507a');
+}
+
+/** Treetop canopy: a rounded band of leaves you can jump up through. */
+function paintCanopy(p, ox, oy, leftEnd, rightEnd) {
+  const g = ['#b4f07a', '#6cd24c', '#3eaa3c', '#1f6e2c'];
+  for (let x = 0; x < TILE; x++) {
+    let top = 0;
+    if (leftEnd && x < 3) top = 3 - x;
+    if (rightEnd && x > TILE - 4) top = x - (TILE - 4);
+    const depth = 9 + Math.round(hash2(x, 1, 5) * 2) - (leftEnd && x < 2 ? 3 : 0) - (rightEnd && x > TILE - 3 ? 3 : 0);
+    for (let y = top; y < depth; y++) {
+      let c = y === top ? g[3] : y === top + 1 ? g[0] : y < top + 4 ? g[1] : g[2];
+      if (y > top + 1 && hash2(x, y, 21) > 0.82) c = g[0];
+      if (y === depth - 1) c = g[3];
+      p.set(ox + x, oy + y, c);
+    }
+  }
+  // berries
+  if (!leftEnd && !rightEnd) {
+    p.set(ox + 5, oy + 5, '#ff5a7a');
+    p.set(ox + 11, oy + 6, '#ff5a7a');
+  }
+}
+
+/** Tree trunk seen behind the action (not solid). */
+function paintTrunk(p, ox, oy) {
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 2; x < 14; x++) {
+      let c = '#8a5a32';
+      if (x === 2 || x === 13) c = '#3a2412';
+      else if (x === 3 || (x === 8 && y % 6 < 4)) c = '#6a4224';
+      else if (x === 11 || x === 5) c = '#a8743e';
+      if ((x + y * 3) % 17 === 0) c = '#5a361a';
+      p.set(ox + x, oy + y, c);
+    }
+  }
+}
+
+/** Boss gate: iron bars with a thorn emblem. */
+function paintGate(p, ox, oy) {
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const bar = x % 5;
+      let c = null;
+      if (bar === 1) c = '#5a6072';
+      else if (bar === 2) c = '#9aa2b8';
+      else if (bar === 3) c = '#3a3e4c';
+      if (y === 6 || y === 7) c = y === 6 ? '#b8862a' : '#7a5418';
+      if (c) p.set(ox + x, oy + y, c);
+    }
+  }
+  p.set(ox + 7, oy + 5, '#ffe14a');
+  p.set(ox + 8, oy + 5, '#ffe14a');
+}
+
 /**
  * Build the tileset canvas and a lookup. Layout (16px cells):
  *  row 0-3: ground masks 0..15 for variants 0..3
  *  row 4:   brick, gem x4, used, stone, platform x4 (none/left/right/both ends)
  *  row 5:   coin x4
+ *  row 6:   slopes
+ *  row 7:   thorns, canopy x4, trunk, gate
  */
 export function buildTileset(theme = 'meadow') {
   const pal = MEADOW;
@@ -234,6 +319,14 @@ export function buildTileset(theme = 'meadow') {
   for (let f = 0; f < 4; f++) paintCoin(p, f * TILE, 5 * TILE, f);
   const r6 = 6 * TILE;
   SLOPES.forEach(([id, yl, yr], i) => paintSlope(p, i * TILE, r6, yl, yr, pal));
+  const r7 = 7 * TILE;
+  paintThorns(p, 0, r7);
+  paintCanopy(p, 1 * TILE, r7, false, false);
+  paintCanopy(p, 2 * TILE, r7, true, false);
+  paintCanopy(p, 3 * TILE, r7, false, true);
+  paintCanopy(p, 4 * TILE, r7, true, true);
+  paintTrunk(p, 5 * TILE, r7);
+  paintGate(p, 6 * TILE, r7);
   const canvas = p.toCanvas();
 
   const at = (cx, cy) => [cx * TILE, cy * TILE];
@@ -248,6 +341,10 @@ export function buildTileset(theme = 'meadow') {
     platform: (l, r) => at(7 + (l ? 1 : 0) + (r ? 2 : 0), 4),
     coin: (frame) => at(frame % 4, 5),
     ...Object.fromEntries(SLOPES.map(([id], i) => [id, at(i, 6)])),
+    [T.THORNS]: at(0, 7),
+    canopy: (l, r) => at(1 + (l ? 1 : 0) + (r ? 2 : 0), 7),
+    [T.TRUNK]: at(5, 7),
+    [T.GATE]: at(6, 7),
   };
 }
 

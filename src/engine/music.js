@@ -97,6 +97,75 @@ export const SONGS = {
     ],
   },
 
+  // World 1-3 "Treetop Trail" (original)
+  grove: {
+    bpm: 132,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.15,
+        notes: `D5 . F#5 A5 . F#5 . D5 | E5 . G5 B5 . A5 G5 . | F#5 . A5 D6 . C#6 B5 A5 | B5 . A5 . F#5 . . . |
+                D5 . F#5 A5 . F#5 . D5 | E5 . G5 B5 . G5 E5 . | F#5 E5 D5 C#5 . E5 . C#5 | D5 . . . _ . A4 . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.24,
+        notes: `D3 . A3 . F#3 . A3 . | E3 . B3 . G3 . B3 . | D3 . A3 . F#3 . A3 . | G3 . D3 . A2 . C#3 . |
+                D3 . A3 . F#3 . A3 . | E3 . B3 . G3 . B3 . | A2 . E3 . A2 . C#3 . | D3 . A2 . D3 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `F#4 . . . A4 . . . | G4 . . . B4 . . . | A4 . . . F#4 . . . | G4 . . . E4 . . . |
+                F#4 . . . A4 . . . | G4 . . . B4 . . . | A4 . . . G4 . . . | F#4 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.12, notes: `k _ h _ s _ h h | k _ h k s _ h _ |`.repeat(4) },
+    ],
+  },
+
+  // Boss battle (original): driving E minor
+  boss: {
+    bpm: 160,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.14,
+        notes: `E5 . G5 . B5 . A5 G5 | F#5 . . . D5 . E5 . | E5 . G5 . B5 . C6 B5 | A5 . . . F#5 . . . |
+                G5 . B5 . E6 . D6 C6 | B5 . A5 . G5 . F#5 . | E5 . F#5 . G5 . A5 . | B5 . . . _ . B4 . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.25,
+        notes: `E2 E3 E2 E3 E2 E3 E2 E3 | D2 D3 D2 D3 D2 D3 D2 D3 | C2 C3 C2 C3 C2 C3 C2 C3 | B1 B2 B1 B2 B1 B2 D2 D#2 |
+                E2 E3 E2 E3 G2 G3 G2 G3 | A2 A3 A2 A3 B2 B3 B2 B3 | C3 C3 C2 C2 A2 A2 A1 A1 | B1 B2 B1 B2 B1 B2 B1 B2 |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `B4 . . . . . . . | A4 . . . . . . . | G4 . . . . . . . | F#4 . . . D#4 . . . |
+                B4 . . . . . . . | C5 . . . D5 . . . | E5 . . . C5 . . . | D#5 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.13, notes: `k _ h k s _ h _ | k k h _ s _ h s |`.repeat(4) },
+    ],
+  },
+
+  // A whole world finished (original fanfare)
+  worldclear: {
+    bpm: 140,
+    stepsPerBeat: 4,
+    loop: false,
+    tracks: [
+      { inst: 'lead', vol: 0.18, notes: 'G5 . G5 . G5 . C6 . . . . . E6 . . . D6 . C6 . D6 . E6 . . . . . G6 . . . . . . . . . . . _ _' },
+      { inst: 'harmony', vol: 0.07, notes: 'E5 . E5 . E5 . G5 . . . . . C6 . . . B5 . A5 . B5 . C6 . . . . . E6 . . . . . . . . . . . _ _' },
+      { inst: 'bass', vol: 0.24, notes: 'C3 . . . . . . . . . . . A2 . . . . . . . . . . . G2 . . . . . C3 . . . . . . . . . . . _ _' },
+      { inst: 'drums', vol: 0.12, notes: 'k _ k _ k _ s _ _ _ _ _ k _ _ _ s _ k _ s _ k _ s s s s k _ _ _ _ _ _ _ _ _ _ _ _ _' },
+    ],
+  },
+
   // Shine Star invincibility (original)
   star: {
     bpm: 168,

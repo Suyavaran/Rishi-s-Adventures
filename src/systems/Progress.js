@@ -60,3 +60,22 @@ export function startLevel(profile, levelId) {
 export function isUnlocked(profile, levelId) {
   return profile.unlockedLevels.includes(levelId);
 }
+
+/** A world counts as cleared once its boss level (N-4) has been completed. */
+export function isWorldCleared(profile, world) {
+  return !!profile.completedLevels[`${world}-4`];
+}
+
+/** Numbers of the worlds whose boss has been beaten. */
+export function worldsCleared(profile) {
+  const out = [];
+  for (let w = 1; w <= 8; w++) if (isWorldCleared(profile, w)) out.push(w);
+  return out;
+}
+
+/** How many of a world's 4 levels have been completed. */
+export function worldProgress(profile, world) {
+  let n = 0;
+  for (let l = 1; l <= 4; l++) if (profile.completedLevels[`${world}-${l}`]) n++;
+  return n;
+}

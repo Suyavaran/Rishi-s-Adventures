@@ -21,6 +21,7 @@ export class Camera {
     this.worldW = w;
     this.worldH = h;
     this.minX = 0; // left edge of the current room (bonus rooms have their own)
+    this.easeT = 0; // > 0 while gliding into newly set bounds (boss arenas)
     this.lookAhead = 0;
     this.targetY = null;
     this.deadZone = 8;
@@ -34,12 +35,19 @@ export class Camera {
     this.clamp();
   }
 
-  /** Visible area: x in [minX, worldW], y in [0, worldH]. */
-  setBounds(worldW, worldH, minX = 0) {
+  /**
+   * Visible area: x in [minX, worldW], y in [0, worldH]. With `ease` the
+   * camera glides into the new bounds over a moment instead of jumping.
+   */
+  setBounds(worldW, worldH, minX = 0, ease = false) {
     this.worldW = worldW;
     this.worldH = worldH;
     this.minX = minX;
-    this.clamp();
+    if (ease) this.easeT = 2; // safety limit; normally done far sooner
+    else {
+      this.easeT = 0;
+      this.clamp();
+    }
   }
 
   /** Jump straight to the player (level start / respawn). */
@@ -79,6 +87,14 @@ export class Camera {
     if (p.bottom > this.y + this.h - 2 && p.bottom < this.worldH) this.y = p.bottom - this.h + 2;
 
     this.clamp();
+    if (this.easeT > 0) {
+      // glide from last frame's position towards the new (clamped) target at
+      // up to 360 px/s instead of jumping there
+      this.easeT -= dt;
+      const want = this.x;
+      this.x = this.easeT <= 0 ? want : approach(this.prevX, want, 360 * dt);
+      if (this.x === want) this.easeT = 0;
+    }
   }
 
   clamp() {
