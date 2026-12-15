@@ -10,8 +10,14 @@ import { moveBody } from '../engine/Collision.js';
  *
  * Controls object (one fixed step):
  *   left, right, down, run, jump, spin   - held
- *   jumpPressed, spinPressed             - pressed this step
+ *   jumpPressed, spinPressed, runPressed - pressed this step
+ *
+ * Power-ups (Phase 2):
+ *   power  null | 'growth' | 'spark' | 'cape' - a "form" that also absorbs
+ *          one hit (Rishi loses the form instead of a heart)
+ *   starT  invincibility time left;  speedT  speed-boost time left
  */
+export const POWER_FORMS = ['growth', 'spark', 'cape'];
 export class Rishi {
   constructor(x = 0, y = 0) {
     this.w = P.width;
@@ -34,6 +40,8 @@ export class Rishi {
     this.facing = 1;
     this.onGround = false;
     this.justLanded = false;
+    this.slope = 0;
+    this.riding = null;
     this.hitWall = 0;
     this.hitCeiling = false;
     this.ceilingTile = null;
@@ -52,8 +60,15 @@ export class Rishi {
     this.maxHearts = P.maxHearts;
     this.invulnT = 0;
     this.starT = 0;
+    this.speedT = 0;
     this.speedMul = 1;
     this.stompChain = 0;
+    this.power = null;
+    this.gliding = false;
+    this.flutterUsed = false;
+    this.throwT = 0;
+    this.flutterT = 0;
+    this.fireCooldown = 0;
 
     this.dead = false;
     this.victory = false;
@@ -73,15 +88,32 @@ export class Rishi {
    * Advance one fixed step. Returns a list of event names produced
    * (e.g. 'jump', 'spin', 'land', 'skid') via the `events` array argument.
    */
-  update(dt, c, map, events) {
+  update(dt, c, map, events, platforms) {
     this.prevX = this.x;
     this.prevY = this.y;
     this.animTime += dt;
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
-    if (this.starT > 0) this.starT = Math.max(0, this.starT - dt);
+    if (this.starT > 0) {
+      this.starT = Math.max(0, this.starT - dt);
+      if (this.starT === 0) events && events.push('starend');
+    }
+    if (this.speedT > 0) {
+      this.speedT = Math.max(0, this.speedT - dt);
+      if (this.speedT === 0) events && events.push('speedend');
+    }
+    this.speedMul = this.speedT > 0 ? P.speedBoost : 1;
     if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
+    if (this.throwT > 0) this.throwT = Math.max(0, this.throwT - dt);
+    if (this.flutterT > 0) this.flutterT = Math.max(0, this.flutterT - dt);
+    if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
 
     if (this.frozen) return;
+
+    // ---- spark projectile (RUN button press, like a throw) ----
+    if (c.runPressed && this.power === 'spark' && this.fireCooldown === 0) {
+      this.fireCooldown = P.sparkCooldown;
+      events && events.push('fire');
+    }
 
     // ---- input timers: jump buffering + coyote time ----
     if (c.jumpPressed || c.spinPressed) {
@@ -94,7 +126,9 @@ export class Rishi {
     else if (this.coyoteT > 0) this.coyoteT = Math.max(0, this.coyoteT - dt);
 
     const dir = (c.right ? 1 : 0) - (c.left ? 1 : 0);
-    const maxSpeed = (c.run ? P.runSpeed : P.walkSpeed) * this.speedMul;
+    let maxSpeed = (c.run ? P.runSpeed : P.walkSpeed) * this.speedMul;
+    // Uphill is a little slower (gentle slopes less so than steep ones).
+    if (this.onGround && this.slope && dir !== 0 && this.slope * dir < 0) maxSpeed *= 1 - P.uphillPenalty * Math.abs(this.slope);
 
     // ---- horizontal ----
     this.skidding = false;
@@ -131,6 +165,17 @@ export class Rishi {
       }
     }
 
+    // ---- golden cape twirl: SPIN in mid-air gives one upward flap per jump ----
+    if (this.power === 'cape' && c.spinPressed && !this.onGround && this.coyoteT === 0 && !this.flutterUsed) {
+      this.flutterUsed = true;
+      this.flutterT = 0.3;
+      this.vy = Math.min(this.vy, P.capeFlutterVelocity);
+      this.jumping = true;
+      this.spinning = false;
+      this.jumpBufferT = 0;
+      events && events.push('flutter');
+    }
+
     // ---- jump start ----
     if (this.jumpBufferT > 0 && (this.onGround || this.coyoteT > 0)) {
       const spin = this.bufferedSpin;
@@ -146,16 +191,26 @@ export class Rishi {
     }
 
     // ---- gravity (variable jump height) ----
-    const held = this.spinning ? c.spin || c.jump : c.jump;
+    const held = this.spinning || this.flutterT > 0 ? c.spin || c.jump : c.jump;
     let g;
     if (this.vy < 0) g = this.jumping && held ? P.gravity : P.gravityCut;
     else g = P.gravityFall;
     if (this.vy < 0 && !held) this.jumping = false;
-    this.vy = Math.min(this.vy + g * dt, P.maxFall);
+    // Golden cape glide: hold JUMP while falling.
+    const wasGliding = this.gliding;
+    this.gliding = this.power === 'cape' && !this.onGround && this.vy >= 0 && c.jump && !this.spinning;
+    if (this.gliding && !wasGliding) events && events.push('glide');
+    const maxFall = this.gliding ? P.capeGlideFall : P.maxFall;
+    this.vy = this.vy > maxFall ? Math.max(maxFall, this.vy - P.gravityFall * 2 * dt) : Math.min(this.vy + g * dt, maxFall);
+    if (this.gliding) {
+      // keep drifting forward while gliding
+      const glideSpeed = Math.max(P.walkSpeed, this.takeoffSpeed);
+      if (dir === 0) this.vx = approach(this.vx, this.facing * glideSpeed * 0.8, P.airAccel * 0.3 * dt);
+    }
 
     // ---- move & collide ----
     const fallSpeed = this.vy;
-    moveBody(this, map, dt, { dropThrough: false });
+    moveBody(this, map, dt, { dropThrough: false, platforms });
 
     if (this.hitCeiling) {
       this.jumping = false;
@@ -165,8 +220,18 @@ export class Rishi {
       this.lastFallSpeed = fallSpeed;
       this.jumping = false;
       this.spinning = false;
+      this.gliding = false;
+      this.flutterUsed = false;
       this.stompChain = 0;
       this.takeoffSpeed = 0;
+      if (this.riding && this.riding.spring) {
+        // springboard: launch (hold JUMP for the full height)
+        const spring = this.riding;
+        this.launch(P.springVelocity);
+        spring.squashT = 0.18;
+        events && events.push('spring');
+        return;
+      }
       if (fallSpeed > 260) {
         this.landT = 0.09;
         events && events.push('land');
@@ -176,6 +241,43 @@ export class Rishi {
 
     // Animation phase for the run cycle advances with ground speed.
     if (this.onGround) this.runPhase += Math.abs(this.vx) * dt;
+  }
+
+  /** Launched upward (springboard). Holding JUMP keeps the full height. */
+  launch(vy) {
+    this.vy = vy;
+    this.jumping = true;
+    this.spinning = false;
+    this.onGround = false;
+    this.riding = null;
+    this.coyoteT = 0;
+    this.flutterUsed = false;
+    this.takeoffSpeed = Math.abs(this.vx);
+  }
+
+  /** Collect a power-up item. Returns true if the form changed. */
+  givePower(kind) {
+    switch (kind) {
+      case 'growth':
+        this.hearts = Math.min(this.maxHearts, this.hearts + 1);
+        if (this.power) return false; // never downgrades spark/cape
+        this.power = 'growth';
+        return true;
+      case 'spark':
+      case 'cape': {
+        const changed = this.power !== kind;
+        this.power = kind;
+        return changed;
+      }
+      case 'star':
+        this.starT = P.starTime;
+        return true;
+      case 'speed':
+        this.speedT = P.speedTime;
+        return true;
+      default:
+        return false;
+    }
   }
 
   /** Bounce off an enemy. */
@@ -190,9 +292,18 @@ export class Rishi {
     return this.invulnT > 0 || this.starT > 0;
   }
 
-  /** Take one heart of damage. Returns 'hurt', 'dead' or 'ignored'. */
+  /**
+   * Take a hit. A power form absorbs it (the form is lost); otherwise one
+   * heart is lost. Returns 'powerdown', 'hurt', 'dead' or 'ignored'.
+   */
   hurt() {
     if (this.invulnerable || this.dead) return 'ignored';
+    if (this.power) {
+      this.power = null;
+      this.gliding = false;
+      this.invulnT = P.invulnTime;
+      return 'powerdown';
+    }
     this.hearts -= 1;
     if (this.hearts <= 0) {
       this.hearts = 0;
@@ -205,6 +316,10 @@ export class Rishi {
 
   die() {
     this.dead = true;
+    this.power = null;
+    this.gliding = false;
+    this.starT = 0;
+    this.speedT = 0;
     this.vx = 0;
     this.vy = -320;
     this.frozen = true;
@@ -232,8 +347,12 @@ export class Rishi {
       flip = false;
     } else if (this.victory) {
       frame = this.onGround ? 'victory' : 'rise';
+    } else if (this.gliding) {
+      frame = 'glide';
+    } else if (this.throwT > 0) {
+      frame = this.onGround ? 'run3' : 'fall';
     } else if (!this.onGround) {
-      if (this.spinning) {
+      if (this.spinning || this.flutterT > 0) {
         const seq = ['fall', 'spin', 'fall', 'spin'];
         const i = Math.floor(this.animTime * 20) % 4;
         frame = seq[i];

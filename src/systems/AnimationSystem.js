@@ -31,6 +31,30 @@ export class RishiSprite {
     this.white = wv;
   }
 
+  /**
+   * Atlas of 1px-dilated silhouettes in `color` (cached per colour). Drawn
+   * under the sprite it gives Rishi a glowing outline that shows his current
+   * power without recolouring his clothes (the striped shirt stays visible).
+   */
+  glowAtlas(color, mirrored) {
+    this.glows = this.glows || new Map();
+    const key = color + (mirrored ? ':m' : '');
+    let c = this.glows.get(key);
+    if (c) return c;
+    const src = mirrored ? this.mirrored : this.image;
+    const tint = makeCanvas(src.width, src.height);
+    const tg = tint.getContext('2d');
+    tg.drawImage(src, 0, 0);
+    tg.globalCompositeOperation = 'source-in';
+    tg.fillStyle = color;
+    tg.fillRect(0, 0, src.width, src.height);
+    c = makeCanvas(src.width, src.height);
+    const g = c.getContext('2d');
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.drawImage(tint, dx, dy);
+    this.glows.set(key, c);
+    return c;
+  }
+
   has(frame) {
     return !!this.meta.frames[frame];
   }
@@ -38,6 +62,12 @@ export class RishiSprite {
   /** Draw `frame` with its feet centred on (footX, footY). */
   draw(ctx, frame, flip, footX, footY, opts = {}) {
     const f = this.meta.frames[frame] || this.meta.frames.idle;
+    if (opts.glow) {
+      const img = this.glowAtlas(opts.glow, flip);
+      const sx = flip ? this.image.width - f.x - this.fw : f.x;
+      const px = flip ? this.fw - this.pivotX : this.pivotX;
+      ctx.drawImage(img, sx, f.y, this.fw, this.fh, Math.round(footX - px), Math.round(footY - this.pivotY), this.fw, this.fh);
+    }
     const src = opts.white ? this.white : this.image;
     if (!flip) {
       ctx.drawImage(src, f.x, f.y, this.fw, this.fh, Math.round(footX - this.pivotX), Math.round(footY - this.pivotY), this.fw, this.fh);

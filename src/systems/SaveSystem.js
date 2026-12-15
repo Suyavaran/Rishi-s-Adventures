@@ -1,4 +1,5 @@
 import { START_LIVES, MAX_LIVES, PLAYER_PHYSICS } from '../engine/constants.js';
+import { POWER_FORMS } from '../entities/Rishi.js';
 
 /**
  * Save games.
@@ -120,7 +121,7 @@ export function validateProfile(raw, slot) {
   const ab = raw.abilities && typeof raw.abilities === 'object' ? raw.abilities : {};
   d.abilities = {
     maxHearts: int(ab.maxHearts, 1, 6, PLAYER_PHYSICS.maxHearts),
-    powerup: typeof ab.powerup === 'string' ? ab.powerup : null,
+    powerup: POWER_FORMS.includes(ab.powerup) ? ab.powerup : null,
   };
   return { ok: true, data: d, errors: [] };
 }

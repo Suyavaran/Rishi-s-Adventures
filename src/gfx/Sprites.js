@@ -351,6 +351,299 @@ function signSprite() {
   return finish(p, '#3a1f10');
 }
 
+
+// ------------------------------------------------------ Phase 2: enemies
+
+function shellback(frame) {
+  // armadillo-beetle: banded steel-blue armour, tan face and feet
+  const p = new Painter(18, 16);
+  p.ellipse(10, 9, 7.5, 6.5, (nx, ny) => {
+    const band = Math.floor((nx + 1) * 3.5) % 2 === 0;
+    const d = nx * 0.6 + ny * 0.8;
+    if (d < -0.45) return '#d8ecff';
+    if (d > 0.5) return band ? '#3a5a9a' : '#2e4a82';
+    return band ? '#6c9ce0' : '#5582c8';
+  }, (x, y) => y <= 12);
+  for (const x of [8, 11, 14]) for (let y = 4; y <= 11; y++) if (p.opaque(x, y)) p.set(x, y, '#2a3e72');
+  // face
+  p.ellipse(4, 10, 3, 2.8, shade3('#ffe2b0', '#e8b878', '#b8844c'));
+  p.set(3, 9, '#141024');
+  p.set(2, 10, '#5a2a12');
+  // feet
+  const a = frame === 0;
+  p.rect(a ? 4 : 5, 13, 2, 2, '#b8844c');
+  p.rect(a ? 9 : 8, 13, 2, 2, '#b8844c');
+  p.rect(a ? 13 : 14, 13, 2, 2, '#b8844c');
+  return finish(p);
+}
+
+function shellbackShell(frame) {
+  // curled ball; `frame` rotates the band pattern for the rolling animation
+  const p = new Painter(16, 16);
+  p.ellipse(8, 9, 6.5, 6, (nx, ny) => {
+    const a = Math.atan2(ny, nx) + frame * (Math.PI / 4);
+    const band = Math.floor(((a + Math.PI * 4) / (Math.PI / 3))) % 2 === 0;
+    const d = nx * 0.6 + ny * 0.8;
+    if (d < -0.5) return '#d8ecff';
+    if (d > 0.55) return '#2e4a82';
+    return band ? '#6c9ce0' : '#4f78bc';
+  });
+  p.set(8, 9, '#ffe2b0');
+  return finish(p);
+}
+
+function nutling(frame) {
+  // a little acorn sprite: cap, round face, stubby arms
+  const p = new Painter(18, 18);
+  const windup = frame === 1;
+  // body
+  p.ellipse(9, 11, 6.5, 6, shade3('#f0b46a', '#d08840', '#9a5a26'));
+  // cap
+  p.ellipse(9, 6, 7.5, 4, (nx, ny) => ((Math.floor((nx + 1) * 4) + Math.floor((ny + 1) * 2)) % 2 ? '#7a4a1e' : '#5e3614'), (x, y) => y <= 7);
+  p.rect(8, 1, 2, 2, '#5e3614');
+  // face
+  p.set(6, 10, '#141024');
+  p.set(10, 10, '#141024');
+  p.set(6, 9, '#ffffff');
+  p.set(7, 13, '#7a2a10');
+  p.set(8, 13, '#7a2a10');
+  // arm (raised when about to throw)
+  if (windup) {
+    p.rect(13, 4, 2, 5, '#9a5a26');
+    p.ellipse(14, 3, 2, 2, '#c07a3a');
+  } else {
+    p.rect(14, 11, 2, 2, '#9a5a26');
+  }
+  p.rect(2, 11, 2, 2, '#9a5a26');
+  // feet
+  p.rect(5, 16, 3, 1, '#5e3614');
+  p.rect(10, 16, 3, 1, '#5e3614');
+  return finish(p);
+}
+
+function moundmole(frame) {
+  const p = new Painter(18, 16);
+  // round mole: velvety brown, pink nose, big digging claws
+  p.ellipse(9.5, 9, 7, 6, shade3('#a88468', '#7a5a44', '#523a2a'));
+  p.ellipse(3, 9.5, 2.3, 2, '#ff9cb0');
+  p.set(2, 9, '#d2466e');
+  p.set(5, 7, '#141024');
+  p.set(5, 6, '#ffffff');
+  // whiskers
+  p.set(1, 11, '#3a2a20');
+  p.set(2, 12, '#3a2a20');
+  // claws
+  const a = frame === 0;
+  p.rect(a ? 3 : 4, 13, 3, 2, '#f0d8c0');
+  p.rect(a ? 11 : 10, 13, 3, 2, '#f0d8c0');
+  return finish(p);
+}
+
+function mound(frame) {
+  const p = new Painter(20, 8);
+  const shake = frame === 1 ? 1 : 0;
+  p.ellipse(10 + shake, 8, 8, 5, shade3('#e0a066', '#c47c40', '#9a5a2a'), (x, y) => y < 8);
+  for (const [x, y] of [[6, 5], [11, 4], [14, 6]]) p.set(x + shake, y, '#6a3818');
+  return finish(p, '#3a1f10');
+}
+
+// --------------------------------------------------- Phase 2: power items
+
+function sprout() {
+  // Growth Sprout: two big leaves and a golden bud
+  const p = new Painter(16, 16);
+  p.rect(7, 7, 2, 8, '#2e8a3a');
+  p.ellipse(4, 8, 4, 2.6, shade3('#b4f07a', '#6cd24c', '#2a8a3a'));
+  p.ellipse(12, 6, 4, 2.6, shade3('#b4f07a', '#6cd24c', '#2a8a3a'));
+  p.ellipse(8, 4, 2.6, 3, shade3('#fff4a8', '#ffd23f', '#d08e12'));
+  p.set(7, 3, '#ffffff');
+  p.rect(5, 14, 6, 2, '#9a5a2a');
+  return finish(p);
+}
+
+function sparkFlower(frame) {
+  // Spark Flower: five petals around a star-shaped centre
+  const p = new Painter(16, 17);
+  p.rect(7, 9, 2, 7, '#2e8a3a');
+  p.ellipse(4.5, 13, 3, 1.6, '#48b848');
+  p.ellipse(11.5, 12, 3, 1.6, '#48b848');
+  const petal = frame === 0 ? ['#ff9c3f', '#ff5a3a'] : ['#ffb85a', '#ff7a3a'];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    p.ellipse(8 + Math.cos(a) * 4, 6 + Math.sin(a) * 4, 2.6, 2.6, (nx, ny) => (nx + ny < 0 ? petal[0] : petal[1]));
+  }
+  p.ellipse(8, 6, 2.6, 2.6, '#fff07a');
+  p.set(8, 6, '#ffffff');
+  return finish(p);
+}
+
+function goldenLeaf() {
+  // Golden Leaf (cape power-up): matches the golden cape in Rishi's sheet
+  const p = new Painter(16, 14);
+  p.ellipse(8, 7, 7, 4.6, (nx, ny) => {
+    const d = nx * 0.5 + ny * 0.8;
+    return d < -0.4 ? '#fff0a0' : d > 0.45 ? '#e8961a' : '#ffc42e';
+  });
+  for (let x = 2; x <= 13; x++) p.set(x, 7 + (x > 8 ? (x - 8) >> 2 : 0), '#b86a10');
+  for (const [x, y] of [[5, 5], [8, 4], [10, 9], [6, 9]]) p.set(x, y, '#d0841a');
+  p.set(1, 8, '#b86a10');
+  p.set(0, 9, '#b86a10');
+  return finish(p, '#6b3a00');
+}
+
+function shineStar(frame) {
+  const p = new Painter(16, 16);
+  const col = frame === 0 ? '#ffe14a' : '#fff6a0';
+  p.map(
+    [
+      '.......#........',
+      '......#y#.......',
+      '......#y#.......',
+      '.....#yyy#......',
+      '######yyy######.',
+      '#yyyyyywyyyyyy#.',
+      '.#yyyyyyyyyyy#..',
+      '..#yyyyyyyyy#...',
+      '...#yyyyyyy#....',
+      '...#yyy#yyy#....',
+      '..#yyy#.#yyy#...',
+      '..#yy#...#yy#...',
+      '.#y#.......#y#..',
+      '.##.........##..',
+    ],
+    { '#': '#8a5a00', y: col, w: '#ffffff' },
+    0,
+    1,
+  );
+  p.set(6, 7, '#1e2a6e');
+  p.set(9, 7, '#1e2a6e');
+  return p.toCanvas();
+}
+
+function zoomShoes() {
+  // a light sneaker (like Rishi's) with a little wing
+  const p = new Painter(16, 14);
+  p.ellipse(4, 5, 4, 3, '#ffffff', (x, y) => y < 7);
+  p.ellipse(3, 4, 2.6, 2, '#d8ecff');
+  p.rect(5, 6, 9, 4, '#f4f4f8');
+  p.rect(6, 4, 4, 3, '#f4f4f8');
+  p.rect(6, 6, 6, 1, '#1e2a6e');
+  p.rect(4, 10, 11, 2, '#ffcf2e');
+  p.rect(4, 12, 11, 1, '#c89412');
+  for (const x of [7, 9]) p.set(x, 5, '#1e2a6e');
+  return finish(p);
+}
+
+// --------------------------------------------------- Phase 2: projectiles
+
+function sparkShot(frame) {
+  const p = new Painter(10, 10);
+  const big = frame % 2 === 0;
+  const c = frame < 2 ? '#fff07a' : '#ffb85a';
+  p.rect(4, 1, 2, 8, c);
+  p.rect(1, 4, 8, 2, c);
+  if (big) {
+    p.set(2, 2, c);
+    p.set(7, 2, c);
+    p.set(2, 7, c);
+    p.set(7, 7, c);
+  }
+  p.rect(4, 4, 2, 2, '#ffffff');
+  return finish(p, '#b84a10');
+}
+
+function acorn(frame) {
+  const p = new Painter(9, 10);
+  p.ellipse(4.5, 6, 3.5, 3.5, shade3('#f0b46a', '#d08840', '#9a5a26'));
+  p.ellipse(4.5, 3, 4, 2, '#5e3614', (x, y) => y <= 3);
+  p.set(frame ? 5 : 4, 0, '#5e3614');
+  return finish(p);
+}
+
+// --------------------------------------------- Phase 2: platforms & gadgets
+
+function liftPiece(kind, part) {
+  // 16x8 piece of a floating platform: part = 'l' | 'm' | 'r'
+  const p = new Painter(16, 8);
+  const wood = kind === 'fall' ? ['#ffb0a0', '#e06a5a', '#a83a3a'] : ['#ffe0a0', '#e8a35a', '#a8642a'];
+  for (let x = 0; x < 16; x++) {
+    p.set(x, 0, '#3a1f10');
+    p.set(x, 1, wood[0]);
+    p.set(x, 2, wood[1]);
+    p.set(x, 3, x % 8 === 4 ? wood[2] : wood[1]);
+    p.set(x, 4, wood[1]);
+    p.set(x, 5, wood[2]);
+    p.set(x, 6, '#3a1f10');
+  }
+  if (kind === 'fall') {
+    for (const [x, y] of [[3, 2], [4, 3], [11, 4], [12, 3]]) p.set(x, y, '#5a1a1a');
+  } else {
+    p.set(3, 3, '#ffd23f');
+    p.set(12, 3, '#ffd23f');
+  }
+  if (part === 'l') for (let y = 0; y < 7; y++) p.set(0, y, '#3a1f10');
+  if (part === 'r') for (let y = 0; y < 7; y++) p.set(15, y, '#3a1f10');
+  return p.toCanvas();
+}
+
+function springSprite(squashed) {
+  const p = new Painter(16, 16);
+  const top = squashed ? 9 : 4;
+  // coil
+  for (let y = top + 3; y < 14; y++) {
+    const on = (y - top) % 3 !== 0;
+    if (on) p.rect(4, y, 8, 1, (x) => (x < 6 ? '#e8e8f0' : x > 9 ? '#6c7489' : '#a3abbd'));
+  }
+  // pad
+  p.rect(1, top, 14, 3, (x, y) => (y === top ? '#ff9cb0' : '#e8466e'));
+  // base
+  p.rect(2, 14, 12, 2, '#6c7489');
+  return finish(p);
+}
+
+function portalSprite(frame) {
+  // Star Gate: an arch of swirling light (the game's take on warp pipes)
+  const w = 24;
+  const h = 38;
+  const p = new Painter(w, h);
+  // stone arch
+  p.ellipse(12, 12, 11, 11, shade3('#dfe4ee', '#a3abbd', '#6c7489'), (x, y) => y < 14);
+  p.rect(1, 12, 4, 26, (x) => (x === 1 ? '#dfe4ee' : x === 4 ? '#6c7489' : '#a3abbd'));
+  p.rect(19, 12, 4, 26, (x) => (x === 19 ? '#dfe4ee' : x === 22 ? '#6c7489' : '#a3abbd'));
+  // swirling inside
+  const cols = ['#7a5cff', '#4aa8ff', '#a07aff', '#c8b6ff'];
+  for (let y = 5; y < 38; y++) {
+    for (let x = 5; x < 19; x++) {
+      const dx = x - 12;
+      const dy = y - 13;
+      if (y < 13 && dx * dx + dy * dy > 49) continue;
+      const a = Math.atan2(dy, dx) + Math.sqrt(dx * dx + dy * dy) * 0.35 + frame * (Math.PI / 3);
+      p.set(x, y, cols[Math.floor(((a % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 2)) % 4]);
+    }
+  }
+  // keystone star
+  p.rect(11, 0, 2, 2, '#ffe14a');
+  return finish(p);
+}
+
+function capeSprite(frame) {
+  // golden cape drawn behind Rishi's shoulders; faces RIGHT (Rishi's default)
+  // frame 0 = hanging, 1/2 = flowing behind him
+  const p = new Painter(16, 18);
+  const pal = (nx, ny) => (nx < -0.4 ? '#fff0a0' : nx > 0.5 ? '#e8961a' : '#ffc42e');
+  if (frame === 0) {
+    p.rect(8, 0, 5, 3, '#ffc42e');
+    p.ellipse(9, 9, 4, 8.5, pal, (x, y) => y >= 1);
+    for (let y = 4; y < 16; y += 4) p.set(9, y, '#d0841a');
+  } else {
+    const lift = frame === 1 ? 0 : 2;
+    p.rect(11, 0, 4, 3, '#ffc42e');
+    p.ellipse(7, 6 + lift, 7.5, 4.5 + (frame === 1 ? 0 : 1), pal);
+    for (let x = 2; x < 12; x += 3) p.set(x, 6 + lift, '#d0841a');
+  }
+  return finish(p, '#6b3a00');
+}
+
 // -------------------------------------------------------------- particles
 
 function sparkle() {
@@ -374,8 +667,31 @@ export function buildSprites() {
     pricklet: [pair(pricklet(0)), pair(pricklet(1))],
     boingo: [pair(boingo(0)), pair(boingo(1))],
     buzzwing: [pair(buzzwing(0)), pair(buzzwing(1))],
+    shellback: [pair(shellback(0)), pair(shellback(1))],
+    shell: [0, 1, 2, 3].map((f) => shellbackShell(f)),
+    nutling: [pair(nutling(0)), pair(nutling(1))],
+    moundmole: [pair(moundmole(0)), pair(moundmole(1))],
+    mound: [mound(0), mound(1)],
     heart: heart(),
     life: lifeBadge(),
+    growth: sprout(),
+    spark: sparkFlower(0),
+    sparkFrames: [sparkFlower(0), sparkFlower(1)],
+    cape: goldenLeaf(),
+    star: shineStar(0),
+    starFrames: [shineStar(0), shineStar(1)],
+    speed: zoomShoes(),
+    projectile: {
+      spark: [0, 1, 2, 3].map((f) => sparkShot(f)),
+      acorn: [acorn(0), acorn(1)],
+    },
+    lift: {
+      move: { l: liftPiece('move', 'l'), m: liftPiece('move', 'm'), r: liftPiece('move', 'r') },
+      fall: { l: liftPiece('fall', 'l'), m: liftPiece('fall', 'm'), r: liftPiece('fall', 'r') },
+    },
+    spring: [springSprite(false), springSprite(true)],
+    portal: [0, 1, 2, 3, 4, 5].map((f) => portalSprite(f)),
+    capeOverlay: [0, 1, 2].map((f) => pair(capeSprite(f))),
     deco: {
       bush: bush(32, 16, 1),
       bigbush: bush(52, 26, 2),

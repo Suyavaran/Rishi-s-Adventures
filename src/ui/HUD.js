@@ -1,5 +1,6 @@
 import { drawText } from '../gfx/Font.js';
 import { makeCanvas } from '../gfx/PixelArt.js';
+import { PLAYER_PHYSICS } from '../engine/constants.js';
 
 export function formatTime(t) {
   const m = Math.floor(t / 60);
@@ -43,6 +44,22 @@ export class HUD {
         ctx.globalAlpha = 1;
       }
     }
+    // power form + timed boosts (star / speed) with a draining bar
+    let ix = L + 44 + p.maxHearts * 12 + 3;
+    const icon = (img, frac) => {
+      ctx.drawImage(img, ix, T + 1, 12, Math.round((img.height * 12) / img.width));
+      if (frac !== undefined) {
+        ctx.fillStyle = '#1a1030';
+        ctx.fillRect(ix, T + 14, 12, 2);
+        ctx.fillStyle = frac > 0.25 || Math.floor(level.time * 8) % 2 ? '#ffe14a' : '#ff5a7a';
+        ctx.fillRect(ix, T + 14, Math.max(1, Math.round(12 * frac)), 2);
+      }
+      ix += 14;
+    };
+    if (p.power) icon(this.art.sprites[p.power]);
+    if (p.starT > 0) icon(this.art.sprites.star, p.starT / PLAYER_PHYSICS.starTime);
+    if (p.speedT > 0) icon(this.art.sprites.speed, p.speedT / PLAYER_PHYSICS.speedTime);
+
     // coins
     const cx = Math.round(view.w / 2) - 18;
     const [sx, sy] = this.art.tiles.coin(Math.floor(level.time * 8) % 4);

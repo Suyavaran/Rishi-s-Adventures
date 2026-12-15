@@ -15,6 +15,19 @@ export const T = Object.freeze({
   STONE: 10,
   COIN: 11,
   GEM_MULTI: 12,
+  // Phase 2
+  SLOPE_UP: 13, // '/'  rises to the right (45 degrees)
+  SLOPE_DOWN: 14, // '\\' falls to the right (45 degrees)
+  SLOPE_UP_LO: 15, // 'a' gentle rise, lower half  (16 -> 8)
+  SLOPE_UP_HI: 16, // 'b' gentle rise, upper half  (8 -> 0)
+  SLOPE_DOWN_HI: 17, // 'c' gentle fall, upper half (0 -> 8)
+  SLOPE_DOWN_LO: 18, // 'd' gentle fall, lower half (8 -> 16)
+  FAKE_WALL: 19, // 'w' looks like ground, but you can walk through it
+  GEM_GROWTH: 20,
+  GEM_SPARK: 21,
+  GEM_CAPE: 22,
+  GEM_STAR: 23,
+  GEM_SPEED: 24,
 });
 
 /**
@@ -25,6 +38,10 @@ export const T = Object.freeze({
  * breakable  - shatters when bumped
  * contents   - what pops out when bumped
  * collect    - picked up on overlap
+ * slope      - [left, right] surface height in px below the tile top at the
+ *              tile's left and right edges. Slopes are walked on from above
+ *              only; the tile under a slope should be ground.
+ * fake       - drawn like ground but not solid (secret passages)
  */
 export const TILE_DEFS = {
   [T.EMPTY]: { name: 'empty', char: '.' },
@@ -40,7 +57,27 @@ export const TILE_DEFS = {
   [T.STONE]: { name: 'stone', char: 'S', solid: true },
   [T.COIN]: { name: 'coin', char: 'o', collect: 'coin' },
   [T.GEM_MULTI]: { name: 'gem-multi', char: 'M', solid: true, bump: true, contents: 'multicoin' },
+  [T.SLOPE_UP]: { name: 'slope-up', char: '/', slope: [16, 0] },
+  [T.SLOPE_DOWN]: { name: 'slope-down', char: '\\', slope: [0, 16] },
+  [T.SLOPE_UP_LO]: { name: 'slope-up-gentle-low', char: 'a', slope: [16, 8] },
+  [T.SLOPE_UP_HI]: { name: 'slope-up-gentle-high', char: 'b', slope: [8, 0] },
+  [T.SLOPE_DOWN_HI]: { name: 'slope-down-gentle-high', char: 'c', slope: [0, 8] },
+  [T.SLOPE_DOWN_LO]: { name: 'slope-down-gentle-low', char: 'd', slope: [8, 16] },
+  [T.FAKE_WALL]: { name: 'fake-wall', char: 'w', fake: true },
+  [T.GEM_GROWTH]: { name: 'gem-growth', char: 'G', solid: true, bump: true, contents: 'growth' },
+  [T.GEM_SPARK]: { name: 'gem-spark', char: 'F', solid: true, bump: true, contents: 'spark' },
+  [T.GEM_CAPE]: { name: 'gem-cape', char: 'C', solid: true, bump: true, contents: 'cape' },
+  [T.GEM_STAR]: { name: 'gem-star', char: '*', solid: true, bump: true, contents: 'star' },
+  [T.GEM_SPEED]: { name: 'gem-speed', char: 'Z', solid: true, bump: true, contents: 'speed' },
 };
+
+/** Surface y (world px) of slope tile (tx, ty) at world x, or null. */
+export function slopeSurface(def, tx, ty, x, tile) {
+  if (!def.slope) return null;
+  let f = (x - tx * tile) / tile;
+  f = f < 0 ? 0 : f > 1 ? 1 : f;
+  return ty * tile + def.slope[0] + (def.slope[1] - def.slope[0]) * f;
+}
 
 export const CHAR_TO_TILE = Object.fromEntries(
   Object.entries(TILE_DEFS).map(([id, def]) => [def.char, Number(id)]),

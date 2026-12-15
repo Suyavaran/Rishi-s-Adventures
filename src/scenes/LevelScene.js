@@ -10,6 +10,13 @@ import { drawText } from '../gfx/Font.js';
 import { panel, MenuList } from '../ui/Menu.js';
 
 const INTRO_TIME = 1.6;
+const POWER_NAMES = {
+  growth: 'GROWTH SPROUT!',
+  spark: 'SPARK FLOWER!',
+  cape: 'GOLDEN CAPE!',
+  star: 'SHINE STAR!',
+  speed: 'ZOOM SHOES!',
+};
 
 export class LevelScene {
   enter(game, params) {
@@ -42,16 +49,32 @@ export class LevelScene {
       stats: this.stats,
       checkpointId,
       hearts: this.g.profile.abilities.maxHearts,
+      power: this.g.profile.abilities.powerup,
     });
     this.renderer.setLevel(this.level);
     this.camera.setView(this.g.renderer.w, this.g.renderer.h);
-    this.camera.setBounds(this.level.map.pixelWidth, this.level.map.pixelHeight);
-    this.camera.snapTo(this.level.player);
+    this.room = null;
+    this.updateRoom(true);
     this.particles.clear();
     this.mode = 'intro';
     this.modeT = 0;
-    this.g.audio.playMusic(this.data.music || 'meadow');
+    this.g.audio.playMusic(this.levelMusic);
     this.updateControlsVisibility();
+  }
+
+  /** Keep the camera inside the room Rishi is in (bonus rooms). */
+  updateRoom(snap) {
+    const lv = this.level;
+    const room = lv.roomAt(lv.player.cx);
+    if (snap || !this.room || room.x0 !== this.room.x0 || room.x1 !== this.room.x1) {
+      this.room = room;
+      this.camera.setBounds(room.x1, lv.map.pixelHeight, room.x0);
+      if (snap) this.camera.snapTo(lv.player);
+    }
+  }
+
+  get levelMusic() {
+    return this.data.music || 'meadow';
   }
 
   updateControlsVisibility() {
@@ -93,6 +116,7 @@ export class LevelScene {
     const prof = this.g.profile;
     syncStats(prof, this.stats);
     if (this.level.activeCheckpoint) prof.checkpoint = { levelId: this.levelId, checkpointId: this.level.activeCheckpoint };
+    if (!this.level.player.dead) prof.abilities.powerup = this.level.player.power;
     this.g.saveProfile();
   }
 
@@ -136,7 +160,11 @@ export class LevelScene {
     this.g.profile.playTime += dt;
     lv.step(dt, input.consumeStep());
     this.handleEvents(lv.drainEvents());
-    if (lv.status === 'playing' || lv.status === 'complete') this.camera.update(dt, lv.player);
+    if (!lv.warp) this.updateRoom(false);
+    if (lv.warp) {
+      this.camera.prevX = this.camera.x;
+      this.camera.prevY = this.camera.y;
+    } else if (lv.status === 'playing' || lv.status === 'complete') this.camera.update(dt, lv.player);
     else {
       this.camera.prevX = this.camera.x;
       this.camera.prevY = this.camera.y;
@@ -207,6 +235,59 @@ export class LevelScene {
         case 'powerup':
           a.play('powerup');
           fx.sparkle(e.x, e.y, 8);
+          if (POWER_NAMES[e.kind]) fx.text(e.x, e.y - 12, POWER_NAMES[e.kind], '#ffe14a');
+          if (e.kind === 'star') a.playMusic('star');
+          break;
+        case 'starend':
+          if (this.level.status === 'playing') a.playMusic(this.levelMusic);
+          break;
+        case 'powerdown':
+          a.play('powerdown');
+          fx.poof(e.x, e.y + 14);
+          break;
+        case 'sparkthrow':
+        case 'throw':
+        case 'glide':
+          a.play(e.type);
+          break;
+        case 'acornbreak':
+        case 'fizzle':
+          a.play(e.type);
+          fx.sparkle(e.x, e.y, 3);
+          break;
+        case 'flutter':
+          a.play('flutter');
+          fx.sparkle(e.x, e.y - 20, 5);
+          break;
+        case 'spring':
+          a.play('spring');
+          fx.landing(e.x, e.y);
+          break;
+        case 'shellkick':
+          a.play('shellkick');
+          fx.stars(e.x, e.y);
+          break;
+        case 'rumble':
+          a.play('rumble');
+          fx.dust(e.x - 6, e.y, -1);
+          fx.dust(e.x + 6, e.y, 1);
+          break;
+        case 'burst':
+          a.play('burst');
+          fx.debris(e.x, e.y);
+          break;
+        case 'secret':
+          a.play('secret');
+          fx.text(e.x, e.y - 10, 'SECRET!', '#c8b6ff');
+          break;
+        case 'warp':
+          a.play('warp');
+          fx.sparkle(e.x, e.y, 10);
+          break;
+        case 'warped':
+          a.play('warped');
+          fx.sparkle(e.x, e.y, 10);
+          this.updateRoom(true);
           break;
         case '1up':
           a.play('1up');
@@ -217,6 +298,7 @@ export class LevelScene {
           fx.sparkle(e.x, e.y, 10);
           fx.text(e.x, e.y - 10, 'CHECKPOINT!', '#ffe14a');
           recordCheckpoint(this.g.profile, this.levelId, e.id, this.stats);
+          this.g.profile.abilities.powerup = e.power || null;
           this.g.saveProfile();
           break;
         case 'death':
@@ -240,6 +322,7 @@ export class LevelScene {
   onDead() {
     const prof = this.g.profile;
     syncStats(prof, this.stats);
+    prof.abilities.powerup = null; // powers are lost with a life
     if (this.stats.lives > 0) {
       if (this.level.activeCheckpoint) prof.checkpoint = { levelId: this.levelId, checkpointId: this.level.activeCheckpoint };
       this.g.saveProfile();
@@ -266,6 +349,7 @@ export class LevelScene {
   onFinished() {
     const prof = this.g.profile;
     const prev = prof.completedLevels[this.levelId];
+    prof.abilities.powerup = this.level.player.power; // carried into the next level
     const res = completeLevel(prof, this.levelId, this.level.time, this.stats, this.level.coinsThisLevel);
     this.g.saveProfile();
     this.clearInfo = {

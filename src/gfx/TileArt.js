@@ -15,6 +15,18 @@ const MEADOW = {
 
 const BIT = { up: 1, right: 2, down: 4, left: 8 };
 
+const SLOPES = [
+  [T.SLOPE_UP, 16, 0],
+  [T.SLOPE_DOWN, 0, 16],
+  [T.SLOPE_UP_LO, 16, 8],
+  [T.SLOPE_UP_HI, 8, 0],
+  [T.SLOPE_DOWN_HI, 0, 8],
+  [T.SLOPE_DOWN_LO, 8, 16],
+];
+
+/** Tiles that auto-tile as ground (fake walls must look exactly like it). */
+const GROUNDISH = new Set([T.GROUND, T.FAKE_WALL]);
+
 function paintGround(p, ox, oy, mask, variant, pal) {
   const [dl, dm, dd, dk] = pal.dirt;
   const [g0, g1, g2, g3] = pal.grass;
@@ -65,6 +77,32 @@ function paintGround(p, ox, oy, mask, variant, pal) {
       p.set(ox + x, oy + TILE - 1, pal.outline);
       p.set(ox + x, oy + TILE - 2, dd);
     }
+  }
+}
+
+/** A slope tile: ground below the surface line, a grass band along it. */
+function paintSlope(p, ox, oy, yl, yr, pal) {
+  const [dl, dm, dd, dk] = pal.dirt;
+  const [g0, g1, g2, g3] = pal.grass;
+  for (let x = 0; x < TILE; x++) {
+    const s = Math.round(yl + ((yr - yl) * (x + 0.5)) / TILE);
+    const fringe = 5 + Math.floor(hash2(x, yl + yr, 3) * 2);
+    for (let y = s; y < TILE; y++) {
+      const d = y - s;
+      let c;
+      if (d === 0) c = g3;
+      else if (d === 1) c = g0;
+      else if (d < 3) c = g1;
+      else if (d < fringe) c = g2;
+      else if (d === fringe) c = g3;
+      else {
+        const n = hash2(x + 5, y + 11, 7);
+        c = n > 0.93 ? dl : n < 0.06 ? dd : ((x * 3 + y * 5) % 23 === 0 ? dk : dm);
+      }
+      p.set(ox + x, oy + y, c);
+    }
+    // a little tuft every few pixels
+    if (s > 0 && hash2(x, yl, 9) > 0.78) p.set(ox + x, oy + s - 1, g1);
   }
 }
 
@@ -181,7 +219,7 @@ function paintCoin(p, ox, oy, frame) {
 export function buildTileset(theme = 'meadow') {
   const pal = MEADOW;
   const cols = 16;
-  const rows = 6;
+  const rows = 8;
   const p = new Painter(cols * TILE, rows * TILE);
   for (let v = 0; v < 4; v++) for (let m = 0; m < 16; m++) paintGround(p, m * TILE, v * TILE, m, v, pal);
   const r4 = 4 * TILE;
@@ -194,6 +232,8 @@ export function buildTileset(theme = 'meadow') {
   paintPlatform(p, 9 * TILE, r4, false, true);
   paintPlatform(p, 10 * TILE, r4, true, true);
   for (let f = 0; f < 4; f++) paintCoin(p, f * TILE, 5 * TILE, f);
+  const r6 = 6 * TILE;
+  SLOPES.forEach(([id, yl, yr], i) => paintSlope(p, i * TILE, r6, yl, yr, pal));
   const canvas = p.toCanvas();
 
   const at = (cx, cy) => [cx * TILE, cy * TILE];
@@ -207,6 +247,7 @@ export function buildTileset(theme = 'meadow') {
     [T.STONE]: at(6, 4),
     platform: (l, r) => at(7 + (l ? 1 : 0) + (r ? 2 : 0), 4),
     coin: (frame) => at(frame % 4, 5),
+    ...Object.fromEntries(SLOPES.map(([id], i) => [id, at(i, 6)])),
   };
 }
 
@@ -217,11 +258,12 @@ export function groundMasks(map) {
     if (x < 0 || x >= map.width) return true;
     if (y >= map.height) return true;
     if (y < 0) return false;
-    return map.data[y * map.width + x] === T.GROUND;
+    const id = map.data[y * map.width + x];
+    return GROUNDISH.has(id) || map.isSlope(x, y);
   };
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      if (map.data[y * map.width + x] !== T.GROUND) continue;
+      if (!GROUNDISH.has(map.data[y * map.width + x])) continue;
       masks[y * map.width + x] =
         (isG(x, y - 1) ? BIT.up : 0) | (isG(x + 1, y) ? BIT.right : 0) | (isG(x, y + 1) ? BIT.down : 0) | (isG(x - 1, y) ? BIT.left : 0);
     }

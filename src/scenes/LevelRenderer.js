@@ -1,11 +1,12 @@
 import { TILE } from '../engine/constants.js';
-import { T } from '../engine/Tiles.js';
+import { T, TILE_DEFS } from '../engine/Tiles.js';
 import { LAYER_W } from '../gfx/Backgrounds.js';
 import { drawText, wrapText } from '../gfx/Font.js';
 import { groundMasks } from '../gfx/TileArt.js';
 import { panel } from '../ui/Menu.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const STAR_COLOURS = ['#ff4a6a', '#ff9c3f', '#ffe14a', '#6cd24c', '#4aa8ff', '#a07aff'];
 
 /** Draws a LevelState: parallax background, terrain, entities. */
 export class LevelRenderer {
@@ -24,8 +25,31 @@ export class LevelRenderer {
     for (let i = 0; i < this.variants.length; i++) this.variants[i] = (i * 2654435761) >>> 30;
   }
 
+  /** Bonus rooms: a dark cavern backdrop with twinkling crystals. */
+  drawCaveBackground(ctx, view, camX, time) {
+    const bands = ['#120c2c', '#160f36', '#1a1240', '#1e154a'];
+    const bh = Math.ceil(view.h / bands.length);
+    bands.forEach((c, i) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(0, i * bh, view.w, bh + 1);
+    });
+    for (let i = 0; i < 40; i++) {
+      const span = view.w + 40;
+      const x = ((Math.round(i * 61 - camX * 0.3) % span) + span) % span - 20;
+      const y = (i * 37) % view.h;
+      const on = Math.floor(time * 3 + i) % 5 !== 0;
+      ctx.fillStyle = i % 3 === 0 ? '#c8b6ff' : '#7a5cff';
+      if (on) ctx.fillRect(x, y, 1, 1);
+      if (i % 7 === 0) ctx.fillRect(x - 1, y, 3, 1);
+    }
+  }
+
   /** Sky + parallax layers. Shared with the title screen. */
-  drawBackground(ctx, view, camX, camY, horizonWorldY, time) {
+  drawBackground(ctx, view, camX, camY, horizonWorldY, time, room) {
+    if (room && room.bg === 'cave') {
+      this.drawCaveBackground(ctx, view, camX, time);
+      return;
+    }
     const bg = this.art.background;
     const bands = bg.skyBands;
     const bandH = Math.ceil(view.h / bands.length);
@@ -60,13 +84,61 @@ export class LevelRenderer {
     }
   }
 
+  drawRishi(ctx, level, camX, camY, alpha, realTime) {
+    const p = level.player;
+    const art = this.art;
+    const blink = p.invulnT > 0 && !p.dead && Math.floor(p.invulnT * 15) % 2 === 0;
+    const px = Math.round(lerp(p.prevX, p.x, alpha) + p.w / 2 - camX);
+    const py = Math.round(lerp(p.prevY, p.y, alpha) + p.h - camY);
+    const { frame, flip } = p.animationFrame();
+
+    // speed shoes: fading after-images
+    this.trail = this.trail || [];
+    if (p.speedT > 0 && Math.abs(p.vx) > 60 && !p.dead) {
+      this.trail.push({ x: px + camX, y: py + camY, frame, flip, t: realTime });
+      if (this.trail.length > 12) this.trail.shift();
+    } else this.trail.length = 0;
+    for (let i = 0; i < this.trail.length - 2; i += 4) {
+      const g = this.trail[i];
+      ctx.globalAlpha = 0.18 + i * 0.02;
+      art.rishi.draw(ctx, g.frame, g.flip, Math.round(g.x - camX), Math.round(g.y - camY), { white: true });
+    }
+    ctx.globalAlpha = 1;
+
+    if (blink) return;
+    let a = 1;
+    const w = level.warp;
+    if (w) a = w.phase === 'in' ? Math.max(0, 1 - w.t / 0.45) : Math.min(1, w.t / 0.35);
+    if (a <= 0) return;
+    if (a < 1) ctx.globalAlpha = a;
+
+    // golden cape behind his shoulders (the glide frame already has it)
+    if (p.power === 'cape' && frame !== 'glide' && !p.dead) {
+      const still = p.onGround && Math.abs(p.vx) < 20;
+      const cf = still ? 0 : 1 + (Math.floor(realTime * 8) % 2);
+      const facingRight = !flip;
+      const img = art.sprites.capeOverlay[cf][facingRight ? 'left' : 'right'];
+      const off = cf === 0 ? 17 : 15;
+      const cx = facingRight ? px - off : px + off - img.width;
+      ctx.drawImage(img, cx, py - 28);
+    }
+    let glow = null;
+    if (p.starT > 0) glow = STAR_COLOURS[Math.floor(realTime * 16) % STAR_COLOURS.length];
+    else if (p.power === 'growth') glow = '#7dff7a';
+    else if (p.power === 'spark') glow = Math.floor(realTime * 6) % 2 ? '#ff9c3f' : '#ff7a3a';
+    else if (p.power === 'cape') glow = '#ffd84a';
+    art.rishi.draw(ctx, frame, flip, px, py, glow ? { glow } : undefined);
+    ctx.globalAlpha = 1;
+  }
+
   render(ctx, view, level, cam, alpha, opts = {}) {
     this.time = level.time;
     const map = level.map;
     const camX = cam.x;
     const camY = cam.y;
     const horizon = (map.height - 2) * TILE;
-    this.drawBackground(ctx, view, camX, camY, horizon, opts.realTime || 0);
+    const room = level.roomAt(level.player.cx);
+    this.drawBackground(ctx, view, camX, camY, horizon, opts.realTime || 0, room);
 
     const art = this.art;
     // ---- decorations behind terrain
@@ -91,17 +163,19 @@ export class LevelRenderer {
       for (let tx = tx0; tx <= tx1; tx++) {
         const idx = ty * map.width + tx;
         const id = map.data[idx];
-        if (id === T.EMPTY || id === T.HIDDEN_COIN || id === T.HIDDEN_LIFE) continue;
+        if (id === T.EMPTY) continue;
+        const def = TILE_DEFS[id];
+        if (def.hidden) continue;
         let src;
+        let alpha = 1;
         switch (id) {
           case T.GROUND:
             src = ts.ground(this.masks[idx], this.variants[idx]);
             break;
-          case T.GEM_COIN:
-          case T.GEM_HEART:
-          case T.GEM_LIFE:
-          case T.GEM_MULTI:
-            src = ts.gem(Math.floor(this.time * 4) % 4);
+          case T.FAKE_WALL:
+            src = ts.ground(this.masks[idx], this.variants[idx]);
+            // see-through while Rishi is inside this secret passage
+            if (level.secretRegion && level.secretRegion[idx] === level.activeSecret) alpha = 0.4;
             break;
           case T.PLATFORM: {
             const l = map.get(tx - 1, ty) !== T.PLATFORM;
@@ -113,11 +187,14 @@ export class LevelRenderer {
             src = ts.coin((anim + tx) % 4);
             break;
           default:
-            src = ts[id];
+            // every "?"-style block (coin, heart, power-ups...) is a gem
+            src = def.contents && def.solid ? ts.gem(Math.floor(this.time * 4) % 4) : ts[id];
         }
         if (!src) continue;
         const bump = map.bumps.size ? map.bumpOffset(tx, ty) : 0;
+        if (alpha !== 1) ctx.globalAlpha = alpha;
         ctx.drawImage(tsc, src[0], src[1], TILE, TILE, tx * TILE - camX, ty * TILE - camY + bump, TILE, TILE);
+        if (alpha !== 1) ctx.globalAlpha = 1;
       }
     }
 
@@ -138,10 +215,38 @@ export class LevelRenderer {
       ctx.drawImage(img, Math.round(g.x + TILE - img.width / 2 - camX), Math.round(g.y + g.h - img.height - camY));
     }
 
+    // ---- portals (Star Gates)
+    const spr = art.sprites;
+    for (const po of level.portals || []) {
+      const img = spr.portal[Math.floor(this.time * 10) % spr.portal.length];
+      const x = Math.round(po.x + po.w / 2 - img.width / 2 - camX);
+      if (x > view.w || x + img.width < 0) continue;
+      ctx.drawImage(img, x, Math.round(po.y + po.h - img.height - camY));
+    }
+    // ---- springs
+    for (const sp of level.springs || []) {
+      const img = spr.spring[sp.squashT > 0 ? 1 : 0];
+      ctx.drawImage(img, Math.round(sp.x - camX), Math.round(sp.y + sp.h - img.height - camY));
+    }
+    // ---- moving / falling platforms
+    for (const pl of level.platforms || []) {
+      if (pl.state === 'gone') continue;
+      const set = pl.path === 'fall' ? spr.lift.fall : spr.lift.move;
+      const x = Math.round(lerp(pl.prevX, pl.x, alpha) - camX + pl.shake);
+      const y = Math.round(lerp(pl.prevY, pl.y, alpha) - camY);
+      if (x > view.w || x + pl.w < 0) continue;
+      for (let i = 0; i < pl.tilesW; i++) {
+        const part = pl.tilesW === 1 ? 'm' : i === 0 ? 'l' : i === pl.tilesW - 1 ? 'r' : 'm';
+        ctx.drawImage(set[part], x + i * TILE, y);
+      }
+    }
+
     // ---- items
     for (const it of level.items) {
       if (it.collected) continue;
-      const img = art.sprites[it.kind];
+      let img = art.sprites[it.kind];
+      if (it.kind === 'spark') img = spr.sparkFrames[Math.floor(this.time * 6) % 2];
+      else if (it.kind === 'star') img = spr.starFrames[Math.floor(this.time * 8) % 2];
       const x = lerp(it.prevX, it.x, alpha);
       const y = lerp(it.prevY, it.y, alpha);
       ctx.drawImage(img, Math.round(x + it.w / 2 - img.width / 2 - camX), Math.round(y + it.h - img.height - camY));
@@ -156,9 +261,20 @@ export class LevelRenderer {
       if (sx < -32 || sx > view.w + 32) continue;
       const set = art.sprites[e.kind];
       let img;
+      let dx = 0;
       const side = e.dir > 0 ? 'right' : 'left';
+      if (e.kind === 'moundmole' && (e.mode === 'buried' || e.mode === 'emerging')) {
+        const m = spr.mound[e.mode === 'emerging' ? Math.floor(e.t * 20) % 2 : 0];
+        ctx.drawImage(m, sx - Math.floor(m.width / 2), sy - m.height + 1);
+        continue;
+      }
       if (e.state === 'squashed' && e.kind === 'grumbug') img = art.sprites.grumbugSquashed[side];
       else if (e.kind === 'boingo') img = set[e.onGround ? 0 : 1][side];
+      else if (e.kind === 'shellback' && e.mode === 'shell') {
+        img = spr.shell[0];
+        if (e.modeT < 1.5) dx = Math.floor(e.t * 24) % 2 ? 1 : -1; // about to wake up
+      } else if (e.kind === 'shellback' && e.mode === 'roll') img = spr.shell[Math.floor(e.t * 20) % 4];
+      else if (e.kind === 'nutling') img = set[e.windup > 0 ? 1 : 0][side];
       else img = set[Math.floor(e.t * (e.kind === 'buzzwing' ? 12 : 6)) % 2][side];
       if (e.state === 'defeated' || (e.state === 'squashed' && e.kind !== 'grumbug')) {
         ctx.save();
@@ -167,21 +283,25 @@ export class LevelRenderer {
         ctx.drawImage(img, -Math.floor(img.width / 2), -Math.floor(img.height / 2));
         ctx.restore();
       } else {
-        ctx.drawImage(img, sx - Math.floor(img.width / 2), sy - img.height + 1);
+        ctx.drawImage(img, sx - Math.floor(img.width / 2) + dx, sy - img.height + 1);
       }
     }
 
-    // ---- Rishi
-    const p = level.player;
-    const blink = p.invulnT > 0 && !p.dead && Math.floor(p.invulnT * 15) % 2 === 0;
-    if (!blink) {
-      const px = lerp(p.prevX, p.x, alpha) + p.w / 2;
-      const py = lerp(p.prevY, p.y, alpha) + p.h;
-      const { frame, flip } = p.animationFrame();
-      art.rishi.draw(ctx, frame, flip, Math.round(px - camX), Math.round(py - camY));
+    // ---- projectiles
+    for (const pr of level.projectiles || []) {
+      if (!pr.alive) continue;
+      const frames = spr.projectile[pr.kind];
+      const img = frames[Math.floor(pr.t * 16) % frames.length];
+      const x = lerp(pr.prevX, pr.x, alpha) + pr.w / 2;
+      const y = lerp(pr.prevY, pr.y, alpha) + pr.h / 2;
+      ctx.drawImage(img, Math.round(x - img.width / 2 - camX), Math.round(y - img.height / 2 - camY));
     }
 
+    // ---- Rishi
+    this.drawRishi(ctx, level, camX, camY, alpha, opts.realTime || 0);
+
     // ---- sign speech bubbles
+    const p = level.player;
     for (const s of level.signs) {
       const sxw = s.tx * TILE + TILE / 2;
       if (Math.abs(p.cx - sxw) > 40 || p.dead) continue;
@@ -189,7 +309,9 @@ export class LevelRenderer {
       const w = Math.max(...lines.map((l) => l.length * 6)) + 10;
       const h = lines.length * 9 + 8;
       const bx = Math.round(Math.min(Math.max(sxw - w / 2 - camX, 4), view.w - w - 4));
-      const by = Math.round((s.ty + 1) * TILE - 22 - h - camY);
+      // sit above the sign AND above Rishi's head so it never hides him
+      const headY = lerp(p.prevY, p.y, alpha) + p.h - 46;
+      const by = Math.max(22, Math.round(Math.min((s.ty + 1) * TILE - 22, headY) - h - camY));
       panel(ctx, bx, by, w, h, '#fff8e8', '#1a1030');
       lines.forEach((l, i) => drawText(ctx, l, bx + w / 2, by + 5 + i * 9, { align: 'center', color: '#1e2a6e' }));
     }

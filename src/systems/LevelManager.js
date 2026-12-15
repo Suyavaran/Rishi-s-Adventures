@@ -1,6 +1,8 @@
 import { CHAR_TO_TILE, TILE_DEFS, T } from '../engine/Tiles.js';
 import { ENEMY_KINDS } from '../entities/Enemy.js';
+import { PLATFORM_PATHS } from '../entities/Platform.js';
 import level_1_1 from '../levels/world1/1-1.json' with { type: 'json' };
+import level_1_2 from '../levels/world1/1-2.json' with { type: 'json' };
 
 /**
  * Level registry, world metadata, progression order and level validation.
@@ -24,11 +26,12 @@ export const LEVEL_ORDER = WORLDS.flatMap((w) => w.levels);
 /** Levels that have been built so far. */
 export const LEVELS = {
   '1-1': level_1_1,
+  '1-2': level_1_2,
 };
 
 /** Things a level file may reference, used for "missing asset" validation. */
 export const KNOWN_THEMES = ['meadow'];
-export const KNOWN_MUSIC = ['title', 'meadow'];
+export const KNOWN_MUSIC = ['title', 'meadow', 'ridge'];
 export const DECO_KINDS = ['bush', 'bigbush', 'flowers', 'tulips', 'fence', 'tree', 'rock', 'mushrooms'];
 
 export function getLevel(id) {
@@ -99,8 +102,9 @@ export function validateLevel(level) {
   const solid = (x, y) => !!TILE_DEFS[at(x, y)]?.solid;
   const standable = (x, y) => {
     const d = TILE_DEFS[at(x, y)];
-    return !!(d && (d.solid || d.oneWay));
+    return !!(d && (d.solid || d.oneWay || d.slope));
   };
+  const slope = (x, y) => !!TILE_DEFS[at(x, y)]?.slope;
   const inBounds = (e) => Number.isInteger(e.x) && Number.isInteger(e.y) && e.x >= 0 && e.y >= 0 && e.x < w && e.y < h;
 
   if (level.theme && !KNOWN_THEMES.includes(level.theme)) err(`unknown theme "${level.theme}"`);
@@ -119,7 +123,8 @@ export function validateLevel(level) {
   const standsOnGround = (e, label) => {
     if (!inBounds(e)) return err(`${label} out of bounds at ${e.x},${e.y}`);
     if (solid(e.x, e.y) || solid(e.x, e.y - 1)) err(`${label} at ${e.x},${e.y} is inside solid terrain`);
-    if (!standable(e.x, e.y + 1)) err(`${label} at ${e.x},${e.y} is not standing on ground`);
+    if (!standable(e.x, e.y + 1) || slope(e.x, e.y + 1)) err(`${label} at ${e.x},${e.y} is not standing on flat ground`);
+    if (slope(e.x, e.y)) err(`${label} at ${e.x},${e.y} is on a slope (needs flat ground)`);
   };
   spawns.forEach((s) => standsOnGround(s, 'spawn'));
   goals.forEach((g) => standsOnGround(g, 'goal'));
@@ -136,8 +141,47 @@ export function validateLevel(level) {
   }
   if (spawns[0] && goals[0] && goals[0].x <= spawns[0].x) err('goal is not to the right of the spawn');
 
+  // Phase 2 entities
+  const portalIds = new Set();
+  for (const e of ents.filter((q) => q.type === 'portal')) {
+    standsOnGround(e, `portal "${e.id}"`);
+    if (!e.id) err('portal without id');
+    if (portalIds.has(e.id)) err(`duplicate portal id "${e.id}"`);
+    portalIds.add(e.id);
+  }
+  for (const e of ents.filter((q) => q.type === 'portal')) {
+    if (!portalIds.has(e.to)) err(`portal "${e.id}" leads to missing portal "${e.to}"`);
+    if (e.to === e.id) err(`portal "${e.id}" leads to itself`);
+  }
+  for (const e of ents.filter((q) => q.type === 'spring')) standsOnGround(e, 'spring');
+  for (const e of ents.filter((q) => q.type === 'platform')) {
+    const label = `platform at ${e.x},${e.y}`;
+    if (!PLATFORM_PATHS.includes(e.path)) err(`${label}: unknown path "${e.path}"`);
+    if (e.w !== undefined && !(Number.isInteger(e.w) && e.w >= 1 && e.w <= 8)) err(`${label}: width must be 1-8 tiles`);
+    if (e.period !== undefined && !(e.period > 0.5)) err(`${label}: period must be > 0.5 s`);
+    if (e.range !== undefined && typeof e.range !== 'number') err(`${label}: range must be a number`);
+    // the whole path must stay inside the map
+    const r = e.range ?? 4;
+    const w0 = e.w || 3;
+    const xs = e.path === 'h' ? [e.x, e.x + r] : e.path === 'circle' ? [e.x - r, e.x + r] : [e.x];
+    const ys = e.path === 'v' ? [e.y, e.y + r] : e.path === 'circle' ? [e.y - r, e.y + r] : [e.y];
+    if (Math.min(...xs) < 0 || Math.max(...xs) + w0 > w || Math.min(...ys) < 0 || Math.max(...ys) >= h) err(`${label}: path leaves the map`);
+  }
+  if (level.rooms !== undefined) {
+    if (!Array.isArray(level.rooms)) err('rooms must be an array');
+    else {
+      const sorted = [...level.rooms].sort((a, b) => a.x - b.x);
+      sorted.forEach((r, i) => {
+        if (!Number.isInteger(r.x) || !Number.isInteger(r.w) || r.w < 4 || r.x < 0 || r.x + r.w > w) err(`room "${r.id}" has an invalid range`);
+        if (i > 0 && r.x < sorted[i - 1].x + sorted[i - 1].w) err(`room "${r.id}" overlaps room "${sorted[i - 1].id}"`);
+        if (r.bg && !['cave'].includes(r.bg)) err(`room "${r.id}" has unknown background "${r.bg}"`);
+      });
+      for (const s of spawns) if (level.rooms.some((r) => s.x >= r.x && s.x < r.x + r.w)) err('spawn must be in the main area, not a room');
+    }
+  }
+
   for (const e of ents) {
-    if (!['spawn', 'goal', 'checkpoint', 'enemy', 'deco', 'sign'].includes(e.type)) err(`unknown entity type "${e.type}"`);
+    if (!['spawn', 'goal', 'checkpoint', 'enemy', 'deco', 'sign', 'platform', 'spring', 'portal'].includes(e.type)) err(`unknown entity type "${e.type}"`);
     if (!inBounds(e)) err(`${e.type} out of bounds at ${e.x},${e.y}`);
     if (e.type === 'enemy') {
       if (!ENEMY_KINDS[e.kind]) err(`unknown enemy kind "${e.kind}"`);
@@ -150,7 +194,9 @@ export function validateLevel(level) {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const d = TILE_DEFS[at(x, y)];
-      if ((d.bump || d.hidden) && solid(x, y + 1)) warn(`block at ${x},${y} cannot be hit from below`);
+      // (bricks are exempt: rolling shells and spin jumps can break them)
+      if ((d.bump || d.hidden) && !d.breakable && solid(x, y + 1)) warn(`block at ${x},${y} cannot be hit from below`);
+      if (d.slope && !solid(x, y + 1) && !slope(x, y + 1)) warn(`slope at ${x},${y} has no ground under it`);
     }
   }
   let floorCols = 0;

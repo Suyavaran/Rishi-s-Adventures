@@ -1,7 +1,7 @@
 {
   "name": "rishis-adventure",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Rishi's Adventure - a 16-bit style side-scrolling platform adventure for iPhone (PWA).",
   "type": "module",
   "scripts": {

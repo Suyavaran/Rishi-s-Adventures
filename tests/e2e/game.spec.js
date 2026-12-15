@@ -158,8 +158,12 @@ test.describe('saving & progression', () => {
     expect(saved.unlockedLevels).toContain('1-2');
     expect(saved.checkpoint).toBeNull();
     await page.waitForTimeout(700);
-    await page.keyboard.press('Enter'); // WORLD MAP
-    await page.waitForFunction(() => window.__RISHI__.scene === 'worldmap');
+    await page.keyboard.press('Enter'); // PLAY 1-2 (first option now that 1-2 is built)
+    await page.waitForFunction(
+      () => window.__RISHI__.scene === 'level' && window.__RISHI__.level && window.__RISHI__.level.id === '1-2',
+      null,
+      { timeout: 10_000 },
+    );
   });
 
   test('NEW GAME uses an empty slot and never overwrites another slot', async ({ page }) => {

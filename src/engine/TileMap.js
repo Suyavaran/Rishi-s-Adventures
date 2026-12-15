@@ -1,5 +1,5 @@
 import { TILE } from './constants.js';
-import { T, TILE_DEFS, CHAR_TO_TILE } from './Tiles.js';
+import { T, TILE_DEFS, CHAR_TO_TILE, slopeSurface } from './Tiles.js';
 
 /**
  * Grid of tiles in world space. Columns outside the map are treated as solid
@@ -59,10 +59,25 @@ export class TileMap {
     return !!this.def(tx, ty).solid;
   }
 
-  /** Solid or one-way: something you can stand on. */
+  /** Solid, one-way or slope: something you can stand on. */
   isStandable(tx, ty) {
     const d = this.def(tx, ty);
-    return !!(d.solid || d.oneWay);
+    return !!(d.solid || d.oneWay || d.slope);
+  }
+
+  isSlope(tx, ty) {
+    return !!this.def(tx, ty).slope;
+  }
+
+  /**
+   * World y of the floor surface for a body whose feet are in tile row ty at
+   * world x: the slope surface on a slope tile, otherwise the bottom of row ty.
+   */
+  floorY(x, ty) {
+    const tx = Math.floor(x / TILE);
+    const d = this.def(tx, ty);
+    if (d.slope) return slopeSurface(d, tx, ty, x, TILE);
+    return (ty + 1) * TILE;
   }
 
   bump(tx, ty, duration = 0.18) {

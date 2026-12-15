@@ -2,23 +2,32 @@ import { TILE, PLAYER_PHYSICS, SCORE, COINS_PER_LIFE, MAX_LIVES } from '../engin
 import { TileMap } from '../engine/TileMap.js';
 import { T } from '../engine/Tiles.js';
 import { aabbOverlap } from '../engine/Physics.js';
-import { Rishi } from '../entities/Rishi.js';
+import { moveX, moveY, rectHitsSolid } from '../engine/Collision.js';
+import { Rishi, POWER_FORMS } from '../entities/Rishi.js';
 import { Enemy } from '../entities/Enemy.js';
 import { PowerUp } from '../entities/PowerUp.js';
+import { Platform, Spring } from '../entities/Platform.js';
+import { Projectile } from '../entities/Projectile.js';
 
 const ENEMY_ACTIVATE_RANGE = 340;
 const DEATH_TIME = 2.4;
 const COMPLETE_TIME = 3.2;
 const MULTI_COIN_MAX = 8;
+const WARP_IN = 0.5;
+const WARP_OUT = 0.4;
+const PROJECTILE_RANGE = 340;
+const ITEM_CONTENTS = new Set(['heart', 'life', 'growth', 'spark', 'cape', 'star', 'speed']);
 
 /**
- * The live state of one level: map, Rishi, enemies, items, checkpoints, goal.
+ * The live state of one level: map, Rishi, enemies, items, platforms,
+ * projectiles, portals, checkpoints, goal.
  * Pure simulation with no DOM, audio or rendering. Anything the presentation
  * layer needs to react to (sounds, particles, saving) is pushed to `events`
  * as { type, x, y, ... } and drained by the scene each frame.
  *
  * status: playing -> dying -> dead          (scene respawns / game over)
  *         playing -> complete -> finished   (scene tallies & saves)
+ * While a portal warp runs (this.warp), the world is paused.
  */
 export class LevelState {
   constructor(levelData, opts = {}) {
@@ -36,8 +45,13 @@ export class LevelState {
     this.checkpoints = [];
     this.decos = [];
     this.signs = [];
+    this.platforms = [];
+    this.springs = [];
+    this.projectiles = [];
+    this.portals = [];
     this.goal = null;
     this.spawn = null;
+    this.warp = null;
     this.multiCoin = new Map();
     this.activeCheckpoint = null;
     this.totalCoins = this.map.countTiles(T.COIN);
@@ -73,11 +87,30 @@ export class LevelState {
         case 'sign':
           this.signs.push({ tx: e.x, ty: e.y, text: e.text || '' });
           break;
+        case 'platform':
+          this.platforms.push(new Platform(e));
+          break;
+        case 'spring':
+          this.springs.push(new Spring(e));
+          break;
+        case 'portal':
+          this.portals.push({ id: e.id, to: e.to, tx: e.x, ty: e.y, x: e.x * TILE - 2, y: (e.y + 1) * TILE - 34, w: 20, h: 34 });
+          break;
         default:
           break;
       }
     }
     this.checkpoints.sort((a, b) => a.x - b.x);
+    this.solids = [...this.platforms, ...this.springs];
+
+    // Camera rooms (tile ranges); the main level is everything else.
+    this.rooms = (levelData.rooms || []).map((r) => ({ x0: r.x * TILE, x1: (r.x + r.w) * TILE, bg: r.bg || null, id: r.id || null }));
+
+    // Secret passages: connected groups of fake-wall tiles.
+    this.secretRegion = new Int16Array(this.map.width * this.map.height).fill(-1);
+    this.secretsFound = new Set();
+    this.activeSecret = -1;
+    this.secretCount = labelRegions(this.map, T.FAKE_WALL, this.secretRegion);
 
     let sx = this.spawn ? this.spawn.tx : 2;
     let sy = this.spawn ? this.spawn.ty : 0;
@@ -90,7 +123,9 @@ export class LevelState {
     }
     this.player = Rishi.atFeet(sx * TILE + TILE / 2, (sy + 1) * TILE);
     this.player.onGround = true;
+    this.player.portalLock = null;
     if (opts.hearts) this.player.hearts = Math.min(opts.hearts, this.player.maxHearts);
+    if (POWER_FORMS.includes(opts.power)) this.player.power = opts.power;
   }
 
   emit(type, x, y, extra) {
@@ -104,6 +139,16 @@ export class LevelState {
     const evs = this.events;
     this.events = [];
     return evs;
+  }
+
+  /** The camera room containing world x (bonus rooms), else the main area. */
+  roomAt(x) {
+    for (const r of this.rooms) if (x >= r.x0 && x < r.x1) return r;
+    const main = { x0: 0, x1: this.map.pixelWidth, bg: null, id: 'main' };
+    // the main area ends where the first room to the right begins
+    for (const r of this.rooms) if (r.x0 > x && r.x0 < main.x1) main.x1 = r.x0;
+    for (const r of this.rooms) if (r.x1 <= x && r.x1 > main.x0) main.x0 = r.x1;
+    return main;
   }
 
   /** One fixed simulation step. */
@@ -124,21 +169,46 @@ export class LevelState {
 
     if (this.status === 'complete') {
       // Victory pose: Rishi settles to the ground, enemies vanish.
-      p.update(dt, NO_INPUT, this.map, null);
+      p.update(dt, NO_INPUT, this.map, null, this.solids);
       p.vx *= 0.9;
       if (this.statusT >= COMPLETE_TIME) this.status = 'finished';
       this.updateItems(dt);
       return;
     }
 
+    if (this.warp) {
+      this.updateWarp(dt);
+      return;
+    }
+
     this.time += dt;
 
-    // --- Rishi ---
+    // --- platforms & springs, then carry whoever stands on a platform
+    for (const pl of this.platforms) pl.update(dt, this.time, p.riding === pl, this.map.pixelHeight);
+    for (const s of this.springs) s.update(dt);
+    const preX = p.x;
+    const preY = p.y;
+    const r = p.riding;
+    if (r && !p.dead && r.solidTop !== false) {
+      const cdx = r.x - r.prevX;
+      const cdy = r.y - r.prevY;
+      if (cdx) moveX(p, this.map, cdx, 8);
+      if (cdy < 0) moveY(p, this.map, cdy, {});
+      else if (cdy > 0) p.y += cdy;
+    }
+
+    // --- Rishi
     this._pEvents.length = 0;
-    p.update(dt, controls, this.map, this._pEvents);
+    const wasSpinning = p.spinning;
+    p.update(dt, controls, this.map, this._pEvents, this.solids);
+    if (p.justLanded && wasSpinning && p.power && !p.riding) this.spinBreak();
+    p.prevX = preX; // interpolate the carried motion too
+    p.prevY = preY;
     for (const name of this._pEvents) {
       if (name === 'skid') {
         if (Math.floor(this.time * 30) % 3 === 0) this.emit('dust', p.cx, p.bottom);
+      } else if (name === 'fire') {
+        this.fireSpark();
       } else if (name !== 'ceiling') {
         this.emit(name, p.cx, p.bottom);
       }
@@ -147,8 +217,11 @@ export class LevelState {
 
     this.collectCoins();
     this.updateEnemies(dt, controls);
+    this.updateProjectiles(dt);
     this.updateItems(dt);
     this.updateCheckpoints();
+    this.updateSecrets();
+    this.updatePortals();
     this.checkGoal();
 
     if (p.y > this.map.pixelHeight + PLAYER_PHYSICS.deathFallMargin && this.status === 'playing') {
@@ -179,29 +252,46 @@ export class LevelState {
       this.emit('break', cx, cy + TILE / 2);
       return;
     }
-    switch (d.contents) {
-      case 'coin':
-        this.addCoins(1);
-        this.emit('coinpop', cx, cy);
-        if (!d.hidden) map.set(tx, ty, T.USED);
-        break;
-      case 'multicoin': {
-        const k = ty * map.width + tx;
-        const n = (this.multiCoin.get(k) || 0) + 1;
-        this.multiCoin.set(k, n);
-        this.addCoins(1);
-        this.emit('coinpop', cx, cy);
-        if (n >= MULTI_COIN_MAX) map.set(tx, ty, T.USED);
-        break;
-      }
-      case 'heart':
-      case 'life':
-        this.items.push(new PowerUp(d.contents, tx, ty, this.player.cx < cx ? 1 : -1));
-        this.emit('itempop', cx, cy);
-        map.set(tx, ty, T.USED);
-        break;
-      default:
-        break;
+    if (d.contents === 'coin') {
+      this.addCoins(1);
+      this.emit('coinpop', cx, cy);
+      if (!d.hidden) map.set(tx, ty, T.USED);
+    } else if (d.contents === 'multicoin') {
+      const k = ty * map.width + tx;
+      const n = (this.multiCoin.get(k) || 0) + 1;
+      this.multiCoin.set(k, n);
+      this.addCoins(1);
+      this.emit('coinpop', cx, cy);
+      if (n >= MULTI_COIN_MAX) map.set(tx, ty, T.USED);
+    } else if (ITEM_CONTENTS.has(d.contents)) {
+      this.items.push(new PowerUp(d.contents, tx, ty, this.player.cx < cx ? 1 : -1));
+      this.emit('itempop', cx, cy, { kind: d.contents });
+      map.set(tx, ty, T.USED);
+    }
+  }
+
+  /**
+   * A powered-up Rishi landing from a spin jump drills through bricks under
+   * his feet (and keeps spinning down onto the next ones).
+   */
+  spinBreak() {
+    const p = this.player;
+    const ty = Math.floor((p.bottom + 1) / TILE);
+    const tx0 = Math.floor(p.x / TILE);
+    const tx1 = Math.floor((p.x + p.w - 0.01) / TILE);
+    let broke = false;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (!this.map.def(tx, ty).breakable) continue;
+      this.map.set(tx, ty, T.EMPTY);
+      this.addScore(SCORE.brick);
+      this.emit('break', tx * TILE + TILE / 2, ty * TILE + TILE / 2);
+      broke = true;
+    }
+    // still standing on something solid next to the broken bricks?
+    if (broke && !rectHitsSolid(this.map, p.x, p.y + 1, p.w, p.h)) {
+      p.onGround = false;
+      p.spinning = true;
+      p.vy = 60;
     }
   }
 
@@ -210,7 +300,7 @@ export class LevelState {
     const top = ty * TILE;
     const x0 = tx * TILE;
     for (const e of this.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.harmless) continue;
       if (Math.abs(e.y + e.h - top) < 3 && e.x + e.w > x0 && e.x < x0 + TILE) {
         e.defeat(x0 + TILE / 2);
         this.addScore(SCORE.stompChain[0]);
@@ -261,6 +351,13 @@ export class LevelState {
     this.emit('1up', this.player.cx, this.player.y);
   }
 
+  /** Score for a stomp / shell chain; every hit past the table is a 1UP. */
+  chainScore(n, x, y) {
+    if (n > SCORE.stompChain.length) this.addLife();
+    else this.addScore(SCORE.stompChain[Math.max(0, n - 1)]);
+    return n;
+  }
+
   // ---------------------------------------------------------------- enemies
   updateEnemies(dt, controls) {
     const p = this.player;
@@ -271,12 +368,13 @@ export class LevelState {
       e.update(dt, this.map, this);
     }
     // Walkers bump into each other and turn around.
+    const bumps = (e) => e.alive && e.active && e.cfg.behavior !== 'flyer' && !e.harmless && !e.rolling;
     for (let i = 0; i < enemies.length; i++) {
       const a = enemies[i];
-      if (!a.alive || !a.active || a.cfg.behavior === 'flyer') continue;
+      if (!bumps(a)) continue;
       for (let j = i + 1; j < enemies.length; j++) {
         const b = enemies[j];
-        if (!b.alive || !b.active || b.cfg.behavior === 'flyer') continue;
+        if (!bumps(b)) continue;
         if (aabbOverlap(a, b)) {
           if (a.x < b.x) {
             a.dir = -1;
@@ -288,11 +386,26 @@ export class LevelState {
         }
       }
     }
+    // Rolling shells knock out everything they touch.
+    for (const s of enemies) {
+      if (!s.alive || !s.rolling) continue;
+      for (const o of enemies) {
+        if (o === s || !o.alive || o.harmless || !aabbOverlap(s, o)) continue;
+        o.defeat(s.cx);
+        s.chain = (s.chain || 0) + 1;
+        this.chainScore(s.chain);
+        this.emit('kick', o.cx, o.y, { chain: s.chain });
+        if (o.rolling || o.idleShell) {
+          s.defeat(o.cx);
+          break;
+        }
+      }
+    }
 
     if (p.dead) return;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      if (!e.alive || !aabbOverlap(p, e)) continue;
+      if (!e.alive || e.harmless || !aabbOverlap(p, e)) continue;
       if (p.starT > 0) {
         e.defeat(p.cx);
         this.addScore(SCORE.stompChain[0]);
@@ -303,16 +416,19 @@ export class LevelState {
       // upper half on the previous step.
       const descending = p.vy > 0 || p.y > p.prevY;
       const stomp = descending && p.prevY + p.h <= e.prevY + Math.max(7, e.h * 0.55);
+
+      if (e.cfg.behavior === 'armored' && !(stomp && p.spinning)) {
+        this.touchArmored(p, e, stomp, controls);
+        continue;
+      }
       if (stomp) {
         if (e.cfg.spiky && !p.spinning) {
           this.hurtPlayer();
           if (!p.dead) p.bounce(false, false);
           continue;
         }
-        const chainIdx = Math.min(p.stompChain, SCORE.stompChain.length - 1);
         p.stompChain++;
-        if (p.stompChain > SCORE.stompChain.length) this.addLife();
-        else this.addScore(SCORE.stompChain[chainIdx]);
+        this.chainScore(p.stompChain);
         if (p.spinning) {
           e.state = 'gone';
           this.emit('spinkill', e.x + e.w / 2, e.y + e.h / 2);
@@ -329,9 +445,38 @@ export class LevelState {
     }
   }
 
+  /** Rishi touches a shellback (not a spin-stomp, which defeats it). */
+  touchArmored(p, e, stomp, controls) {
+    if (stomp) {
+      p.stompChain++;
+      this.chainScore(p.stompChain);
+      if (e.idleShell) {
+        e.kick(p.cx);
+        e.chain = 0;
+        this.emit('shellkick', e.cx, e.y);
+      } else {
+        e.curl();
+        this.emit('stomp', e.cx, e.y, { chain: p.stompChain, shell: true });
+      }
+      p.bounce(controls.jump, false);
+      p.y = Math.min(p.y, e.y - p.h);
+      return;
+    }
+    if (e.idleShell) {
+      e.kick(p.cx);
+      e.chain = 0;
+      this.emit('shellkick', e.cx, e.y);
+    } else if (e.rolling && e.kickGrace > 0) {
+      // just kicked: it is rolling away from Rishi
+    } else if (!p.invulnerable) {
+      this.hurtPlayer();
+    }
+  }
+
   hurtPlayer() {
     const r = this.player.hurt();
     if (r === 'hurt') this.emit('hurt', this.player.cx, this.player.y);
+    else if (r === 'powerdown') this.emit('powerdown', this.player.cx, this.player.y);
     else if (r === 'dead') this.startDeath(false);
     return r;
   }
@@ -347,8 +492,65 @@ export class LevelState {
   startDeath(fell) {
     this.status = 'dying';
     this.statusT = 0;
+    this.warp = null;
     this.player.animTime = fell ? 0 : -0.45; // short freeze before the hop
     this.emit('death', this.player.cx, this.player.y, { fell: !!fell });
+  }
+
+  // ------------------------------------------------------------ projectiles
+  spawnProjectile(kind, x, y, vx, vy) {
+    const pr = new Projectile(kind, x, y, vx, vy);
+    this.projectiles.push(pr);
+    this.emit(kind === 'spark' ? 'sparkthrow' : 'throw', x, y);
+    return pr;
+  }
+
+  fireSpark() {
+    const p = this.player;
+    const live = this.projectiles.filter((q) => q.alive && q.kind === 'spark').length;
+    if (live >= PLAYER_PHYSICS.maxSparks) return;
+    p.throwT = 0.16;
+    this.spawnProjectile('spark', p.cx + p.facing * 8, p.y + 14, p.facing * 235 + p.vx * 0.2, 60);
+  }
+
+  updateProjectiles(dt) {
+    const p = this.player;
+    for (const pr of this.projectiles) {
+      if (!pr.alive) continue;
+      pr.update(dt, this.map);
+      if (!pr.alive) {
+        this.emit(pr.kind === 'acorn' ? 'acornbreak' : 'fizzle', pr.cx, pr.y + pr.h / 2);
+        continue;
+      }
+      if (Math.abs(pr.cx - p.cx) > PROJECTILE_RANGE) {
+        pr.alive = false;
+        continue;
+      }
+      if (pr.friendly) {
+        for (const e of this.enemies) {
+          if (!e.alive || e.harmless || !aabbOverlap(pr, e)) continue;
+          e.defeat(pr.cx);
+          this.addScore(SCORE.stompChain[1]);
+          this.emit('kick', e.cx, e.y);
+          pr.alive = false;
+          break;
+        }
+        if (!pr.alive) continue;
+        for (const q of this.projectiles) {
+          if (q.alive && !q.friendly && aabbOverlap(pr, q)) {
+            q.alive = false;
+            pr.alive = false;
+            this.emit('fizzle', q.cx, q.y);
+            break;
+          }
+        }
+      } else if (!p.dead && aabbOverlap(pr, p)) {
+        pr.alive = false;
+        if (p.starT > 0) this.emit('fizzle', pr.cx, pr.y);
+        else this.hurtPlayer();
+      }
+    }
+    if (this.projectiles.length > 12) this.projectiles = this.projectiles.filter((q) => q.alive);
   }
 
   // ------------------------------------------------------------------ items
@@ -365,6 +567,10 @@ export class LevelState {
           this.emit('powerup', it.x + it.w / 2, it.y, { kind: 'heart' });
         } else if (it.kind === 'life') {
           this.addLife();
+        } else {
+          p.givePower(it.kind);
+          this.addScore(SCORE.powerup);
+          this.emit('powerup', it.x + it.w / 2, it.y, { kind: it.kind });
         }
       }
     }
@@ -379,7 +585,7 @@ export class LevelState {
       for (const c of this.checkpoints) if (c.x <= cp.x) c.active = true;
       this.activeCheckpoint = cp.id;
       p.hearts = p.maxHearts;
-      this.emit('checkpoint', cp.x + TILE / 2, cp.y, { id: cp.id });
+      this.emit('checkpoint', cp.x + TILE / 2, cp.y, { id: cp.id, power: p.power });
     }
   }
 
@@ -390,11 +596,106 @@ export class LevelState {
       this.statusT = 0;
       this.player.victory = true;
       this.player.invulnT = 0;
+      this.player.gliding = false;
       this.addScore(SCORE.levelClear);
       for (const e of this.enemies) if (e.alive && e.active) e.defeat(this.player.cx);
       this.emit('goal', this.goal.x + TILE, this.goal.y + this.goal.h - 40, { time: this.time });
     }
   }
+
+  // ------------------------------------------------- secrets and portals
+  /** Fake walls: note when Rishi first slips into a secret passage. */
+  updateSecrets() {
+    this.activeSecret = -1;
+    if (!this.secretCount) return;
+    const p = this.player;
+    const tx0 = Math.floor(p.x / TILE);
+    const tx1 = Math.floor((p.x + p.w - 0.01) / TILE);
+    const ty0 = Math.floor(p.y / TILE);
+    const ty1 = Math.floor((p.y + p.h - 0.01) / TILE);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (!this.map.inBounds(tx, ty)) continue;
+        const r = this.secretRegion[ty * this.map.width + tx];
+        if (r < 0) continue;
+        this.activeSecret = r;
+        if (!this.secretsFound.has(r)) {
+          this.secretsFound.add(r);
+          this.emit('secret', p.cx, p.y);
+        }
+      }
+    }
+  }
+
+  updatePortals() {
+    const p = this.player;
+    if (p.portalLock) {
+      const lock = this.portals.find((q) => q.id === p.portalLock);
+      if (!lock || !aabbOverlap(p, lock)) p.portalLock = null;
+    }
+    if (!p.onGround || p.dead) return;
+    for (const po of this.portals) {
+      if (po.id === p.portalLock || !aabbOverlap(p, po)) continue;
+      if (Math.abs(p.cx - (po.x + po.w / 2)) > 7) continue;
+      const target = this.portals.find((q) => q.id === po.to);
+      if (!target) continue;
+      this.warp = { phase: 'in', t: 0, from: po, to: target };
+      p.vx = 0;
+      p.vy = 0;
+      p.gliding = false;
+      this.emit('warp', po.x + po.w / 2, po.y + po.h / 2);
+      return;
+    }
+  }
+
+  updateWarp(dt) {
+    const w = this.warp;
+    const p = this.player;
+    w.t += dt;
+    p.prevX = p.x;
+    p.prevY = p.y;
+    if (w.phase === 'in' && w.t >= WARP_IN) {
+      const t = w.to;
+      p.x = t.x + t.w / 2 - p.w / 2;
+      p.y = t.y + t.h - p.h;
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.onGround = true;
+      p.riding = null;
+      p.portalLock = t.id;
+      w.phase = 'out';
+      w.t = 0;
+      this.emit('warped', t.x + t.w / 2, t.y + t.h / 2);
+    } else if (w.phase === 'out' && w.t >= WARP_OUT) {
+      this.warp = null;
+    }
+  }
+}
+
+/** Label 4-connected groups of tile `id`; returns the number of groups. */
+function labelRegions(map, id, out) {
+  let n = 0;
+  const { width, height, data } = map;
+  for (let i = 0; i < data.length; i++) {
+    if (data[i] !== id || out[i] >= 0) continue;
+    const stack = [i];
+    out[i] = n;
+    while (stack.length) {
+      const k = stack.pop();
+      const x = k % width;
+      const y = (k - x) / width;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const j = ny * width + nx;
+        if (data[j] === id && out[j] < 0) {
+          out[j] = n;
+          stack.push(j);
+        }
+      }
+    }
+    n++;
+  }
+  return n;
 }
 
 const NO_INPUT = Object.freeze({
@@ -406,6 +707,7 @@ const NO_INPUT = Object.freeze({
   spin: false,
   jumpPressed: false,
   spinPressed: false,
+  runPressed: false,
 });
 
 export { NO_INPUT };

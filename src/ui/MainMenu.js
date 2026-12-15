@@ -419,10 +419,17 @@ export class TitleScene {
       ['JUMP', 'JUMP', 'SPACE/Z', 'A'],
       ['SPIN JUMP', 'SPIN', 'X', 'B'],
       ['RUN', 'RUN (HOLD)', 'SHIFT/C', 'X/Y'],
+      ['THROW SPARK', 'RUN (TAP)', 'SHIFT/C', 'X/Y'],
       ['PAUSE', 'II BUTTON', 'ESC/ENTER', 'START'],
     ];
     const w = Math.min(W - 16, 330);
-    const h = rows.length * 11 + 70;
+    const tips = [
+      'HOLD JUMP LONGER TO JUMP HIGHER.',
+      'SPIN JUMP DEFEATS SPIKY ENEMIES.',
+      'GOLDEN CAPE: HOLD JUMP TO GLIDE,',
+      'PRESS SPIN IN THE AIR TO FLAP UP.',
+    ];
+    const h = rows.length * 11 + tips.length * 9 + 52;
     const x = Math.round(W / 2 - w / 2);
     const y = Math.round(H / 2 - h / 2);
     ctx.fillStyle = 'rgba(10,8,30,0.5)';
@@ -431,7 +438,6 @@ export class TitleScene {
     drawText(ctx, 'CONTROLS', W / 2, y + 7, { align: 'center', color: '#ffe14a', shadow: '#1a1030' });
     const cols = [x + 8, x + w * 0.27, x + w * 0.53, x + w * 0.78];
     rows.forEach((r, i) => r.forEach((c, j) => drawText(ctx, c, cols[j], y + 22 + i * 11, { color: i === 0 ? '#bfe6ff' : j === 0 ? '#ffe14a' : '#ffffff' })));
-    const tips = ['HOLD JUMP LONGER TO JUMP HIGHER.', 'SPIN JUMP DEFEATS SPIKY ENEMIES.'];
     tips.forEach((t, i) => drawText(ctx, t, W / 2, y + 26 + rows.length * 11 + i * 9, { align: 'center', color: '#c8ffb0' }));
     this.controlsMenu.render(ctx, Math.round(W / 2 - 40), y + h - 20);
   }

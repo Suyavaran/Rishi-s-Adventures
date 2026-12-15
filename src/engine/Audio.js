@@ -214,6 +214,50 @@ export class AudioEngine {
       case 'error':
         this.tone({ type: 'square', freq: 180, dur: 0.15, vol: 0.08 });
         break;
+      // ---- Phase 2
+      case 'sparkthrow':
+        this.tone({ wave: P, freq: 1200, freqEnd: 400, dur: 0.09, vol: 0.09 });
+        this.noiseBurst({ dur: 0.06, vol: 0.05, filter: 'highpass', freq: 3000 });
+        break;
+      case 'throw':
+        this.tone({ type: 'triangle', freq: 420, freqEnd: 820, dur: 0.1, vol: 0.12 });
+        break;
+      case 'acornbreak':
+      case 'fizzle':
+        this.noiseBurst({ dur: 0.08, vol: 0.08, freq: 1800 });
+        break;
+      case 'flutter':
+        this.tone({ wave: P, freq: 600, freqEnd: 1200, dur: 0.1, vol: 0.08 });
+        this.noiseBurst({ dur: 0.18, vol: 0.06, filter: 'bandpass', freq: 1500, q: 1 });
+        break;
+      case 'glide':
+        this.noiseBurst({ dur: 0.3, vol: 0.04, filter: 'bandpass', freq: 900, q: 0.8 });
+        break;
+      case 'spring':
+        this.tone({ type: 'triangle', freq: 180, freqEnd: 900, dur: 0.22, vol: 0.2, vibrato: 60 });
+        break;
+      case 'powerdown':
+        [988, 784, 659, 523, 392].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.05, dur: 0.07, vol: 0.09 }));
+        break;
+      case 'shellkick':
+        this.tone({ type: 'square', freq: 220, freqEnd: 440, dur: 0.06, vol: 0.14 });
+        this.noiseBurst({ dur: 0.05, vol: 0.12, freq: 1500 });
+        break;
+      case 'rumble':
+        this.noiseBurst({ dur: 0.45, vol: 0.12, freq: 250 });
+        break;
+      case 'burst':
+        this.noiseBurst({ dur: 0.15, vol: 0.15, freq: 700 });
+        break;
+      case 'secret':
+        [659, 622, 523, 415, 440, 659, 831, 1047].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.07, dur: 0.08, vol: 0.08 }));
+        break;
+      case 'warp':
+        this.tone({ wave: P, freq: 200, freqEnd: 1600, dur: 0.45, vol: 0.08, vibrato: 50 });
+        break;
+      case 'warped':
+        this.tone({ wave: P, freq: 1600, freqEnd: 300, dur: 0.3, vol: 0.07, vibrato: 50 });
+        break;
       case 'victory':
         [523, 784, 1047].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.1, dur: 0.2, vol: 0.1 }));
         break;

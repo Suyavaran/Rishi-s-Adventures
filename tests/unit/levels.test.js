@@ -72,10 +72,10 @@ describe('validator catches broken levels', () => {
   });
   it('reports unknown tiles and enemies (missing assets)', () => {
     const l = base();
-    l.rows[3] = 'Z' + l.rows[3].slice(1);
+    l.rows[3] = '%' + l.rows[3].slice(1);
     l.entities.push({ type: 'enemy', kind: 'dragon', x: 5, y: 9 });
     const errs = validateLevel(l).errors.join();
-    expect(errs).toMatch(/unknown tile char "Z"/);
+    expect(errs).toMatch(/unknown tile char "%"/);
     expect(errs).toMatch(/unknown enemy kind "dragon"/);
   });
   it('reports ragged rows', () => {

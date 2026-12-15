@@ -15,7 +15,7 @@ import { buildMeadowBackground } from './gfx/Backgrounds.js';
 import { drawText } from './gfx/Font.js';
 import { TILE } from './engine/constants.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 function drawLoading(renderer, progress, text = 'LOADING') {
   const ctx = renderer.ctx;
@@ -218,11 +218,37 @@ function exposeDebugHooks(game) {
       const lv = game.scene && game.scene.level;
       if (!lv) return null;
       const p = lv.player;
-      return { x: p.x, y: p.y, vx: p.vx, vy: p.vy, onGround: p.onGround, hearts: p.hearts, frame: p.animationFrame().frame, tx: Math.floor(p.cx / TILE) };
+      return {
+        x: p.x,
+        y: p.y,
+        vx: p.vx,
+        vy: p.vy,
+        onGround: p.onGround,
+        hearts: p.hearts,
+        frame: p.animationFrame().frame,
+        tx: Math.floor(p.cx / TILE),
+        power: p.power,
+        starT: p.starT,
+        speedT: p.speedT,
+        gliding: p.gliding,
+      };
     },
     get level() {
       const lv = game.scene && game.scene.level;
-      return lv ? { id: lv.id, status: lv.status, time: lv.time, coins: lv.stats.coins, lives: lv.stats.lives, checkpoint: lv.activeCheckpoint } : null;
+      if (!lv) return null;
+      const room = lv.roomAt(lv.player.cx);
+      return {
+        id: lv.id,
+        status: lv.status,
+        time: lv.time,
+        coins: lv.stats.coins,
+        lives: lv.stats.lives,
+        checkpoint: lv.activeCheckpoint,
+        secrets: lv.secretsFound.size,
+        room: room ? room.id : null,
+        sparks: lv.projectiles.filter((q) => q.alive && q.kind === 'spark').length,
+        warping: !!lv.warp,
+      };
     },
     get profile() {
       return game.profile && structuredClone(game.profile);
@@ -235,6 +261,18 @@ function exposeDebugHooks(game) {
     },
     get fps() {
       return Math.round(game.fps);
+    },
+    /** Test hook: start a built level directly (also unlocks it). */
+    goLevel(id) {
+      if (!game.profile) return false;
+      if (!game.profile.unlockedLevels.includes(id)) game.profile.unlockedLevels.push(id);
+      game.go('level', { levelId: id });
+      return true;
+    },
+    /** Test hook: give Rishi a power-up ('growth', 'spark', 'cape', 'star', 'speed'). */
+    givePower(kind) {
+      const lv = game.scene && game.scene.level;
+      return lv ? lv.player.givePower(kind) : false;
     },
     teleport(tx, ty) {
       const lv = game.scene && game.scene.level;

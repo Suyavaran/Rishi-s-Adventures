@@ -9,7 +9,7 @@ export function mapOf(rows) {
 }
 
 export function controls(over = {}) {
-  return { left: false, right: false, down: false, run: false, jump: false, spin: false, jumpPressed: false, spinPressed: false, ...over };
+  return { left: false, right: false, down: false, run: false, jump: false, spin: false, jumpPressed: false, spinPressed: false, runPressed: false, ...over };
 }
 
 /** Run `n` fixed steps of a player on a map with a controls factory. */

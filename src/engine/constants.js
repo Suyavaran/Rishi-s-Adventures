@@ -29,6 +29,7 @@ export const PLAYER_PHYSICS = {
   groundFriction: 620, // deceleration with no input
   skidDecel: 1500, // deceleration while reversing direction on the ground
   skidThreshold: 60, // min speed for the skid pose + dust
+  uphillPenalty: 0.18, // fraction of top speed lost on a 45 degree climb
 
   gravity: 900, // rising while jump is held
   gravityCut: 2600, // rising after jump was released -> short hop
@@ -38,6 +39,7 @@ export const PLAYER_PHYSICS = {
   jumpVelocity: -330,
   jumpSpeedBonus: 0.25, // extra jump velocity per px/s of horizontal speed
   spinJumpVelocity: -305,
+  springVelocity: -560, // springboard launch (hold JUMP for full height)
 
   coyoteTime: 0.08,
   jumpBuffer: 0.1,
@@ -45,6 +47,15 @@ export const PLAYER_PHYSICS = {
   stompBounce: -230,
   stompBounceHeld: -340,
   spinStompBounce: -200,
+
+  // Phase 2 abilities
+  capeGlideFall: 55, // max fall speed while gliding with the golden cape
+  capeFlutterVelocity: -235, // one mid-air flap per jump with the cape
+  speedBoost: 1.35, // speed power-up multiplier
+  starTime: 10,
+  speedTime: 12,
+  maxSparks: 2, // projectile power: sparks on screen at once
+  sparkCooldown: 0.22,
 
   maxHearts: 3,
   invulnTime: 2.0,
@@ -56,6 +67,7 @@ export const SCORE = {
   brick: 50,
   stompChain: [100, 200, 400, 800, 1000, 2000, 4000, 8000],
   heart: 1000,
+  powerup: 1000,
   life: 0,
   checkpoint: 0,
   levelClear: 2000,

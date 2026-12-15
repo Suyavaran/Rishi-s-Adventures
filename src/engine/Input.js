@@ -72,6 +72,7 @@ export class Input {
       spin: false,
       jumpPressed: false,
       spinPressed: false,
+      runPressed: false,
     };
   }
 
@@ -205,8 +206,10 @@ export class Input {
     c.spin = this.isDown('spin');
     c.jumpPressed = this.stepLatch.has('jump');
     c.spinPressed = this.stepLatch.has('spin');
+    c.runPressed = this.stepLatch.has('run'); // throws a spark with the spark power
     this.stepLatch.delete('jump');
     this.stepLatch.delete('spin');
+    this.stepLatch.delete('run');
     return c;
   }
 

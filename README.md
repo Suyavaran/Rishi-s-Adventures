@@ -5,8 +5,19 @@ installable, offline-capable Progressive Web App (HTML5 Canvas, JavaScript, CSS3
 Web Audio, IndexedDB). All art, music and level design are original; Rishi's
 sprites come from `assets/characters/rishi_sprites.png`.
 
-**Status: Phase 1 complete.** World 1-1 "Hello Hills" is fully playable. The
-other 31 levels appear on the world map as "coming soon" (see the roadmap).
+**Status: Phase 2 complete.** World 1-1 "Hello Hills" and 1-2 "Rolling Ridge"
+are fully playable. Phase 2 added:
+
+* slopes (gentle and steep)
+* moving, falling and circling platforms
+* springs
+* five power-ups
+* three new enemy types
+* hidden walls
+* portals and a bonus room
+
+The other 30 levels appear on the world map as "coming soon" (see the
+roadmap).
 
 ## Quick start
 
@@ -41,12 +52,47 @@ npm run dev
 | Jump (hold for higher) | JUMP | Space / Z / K | A |
 | Spin jump | SPIN | X / L | B |
 | Run | RUN (hold) | Shift / C / J | X / Y |
+| Throw a spark (spark flower) | RUN (tap) | Shift / C / J | X / Y |
+| Cape: glide / flap | Hold JUMP while falling / SPIN in the air | same | same |
 | Pause | Pause button (top right) | Enter / Esc / P | Start |
 
 The touch controls are multitouch, so you can hold RUN and a direction while
 pressing JUMP. They sit inside the iPhone safe areas. You can change their
 size and see-through level, and turn on "always run", in **Settings**. In
 portrait orientation, the game asks you to rotate the phone.
+
+### Power-ups
+
+Power-ups come out of the blue gem blocks; a gem with a symbol shows which
+one. Rishi keeps his own look in every form. The striped shirt is never
+recoloured: each form gives him a coloured outline instead, and the cape is
+drawn behind him.
+
+| Item | Effect |
+| --- | --- |
+| Sprout (growth) | Green outline. The next hit takes the form away instead of a heart. Also adds a heart. |
+| Spark flower | Orange outline. Tap RUN to throw a bouncing spark (at most 2 at a time). Sparks defeat any enemy that is above ground and destroy acorns. |
+| Golden leaf (cape) | Gold cape and outline. Hold JUMP while falling to glide. Press SPIN in the air for one flap upward per jump. |
+| Shine star | 10 s invincibility: touching enemies defeats them. Rainbow outline and its own music. |
+| Zoom shoes | 12 s of 35 % faster running, with after-images. |
+
+Growth, spark and cape are "forms": only one at a time, and a hit removes
+the form. The form is saved at checkpoints and carried into the next level.
+It is lost when Rishi loses a life. Star and shoes are timed and stack with
+a form. The HUD shows the active form and timer bars. While Rishi has any
+form, landing from a spin jump drills through the bricks under his feet.
+
+### Enemies
+
+| Enemy | Behaviour | How to beat it |
+| --- | --- | --- |
+| Grumbug | Walks | Stomp, spin, spark |
+| Pricklet | Spiky walker | Spin jump or spark (a plain stomp hurts) |
+| Buzzwing | Flies in a wave | Stomp, spin, spark |
+| Boingo | Hops | Stomp, spin, spark |
+| Shellback | Armoured | Stomp to curl it into a shell, then kick the shell. A rolling shell defeats enemies and breaks blocks. Spin jumping on it defeats it at once. |
+| Nutling | Throws acorns at Rishi | Stomp, spin or spark; sparks also destroy acorns |
+| Moundmole | Hides underground and bursts out when Rishi is near | Stomp, spin or spark once it is out |
 
 ## Installing on iPhone
 
@@ -107,8 +153,9 @@ src/entities/              Rishi, enemies, power-up items
 src/systems/               Level simulation, levels and validation, saves, progress, reachability
 src/gfx/                   Procedural pixel art: tiles, enemies, backgrounds, bitmap font
 src/scenes/, src/ui/       Level scene and renderer, title, world map, pause, settings, HUD, touch
-src/levels/world1/1-1.json Level data
+src/levels/world1/*.json   Level data (1-1, 1-2)
 tools/                     Sprite extraction, icon generation, level validator
+tools/levels/              Python builders that generate the level JSON files
 tests/unit, tests/e2e      Vitest and Playwright tests
 ```
 
@@ -124,17 +171,63 @@ not part of the deployed build.
 
 ### Levels
 
-Levels are JSON files: a tile grid using characters, plus lists of entities
-(enemies, coins, checkpoints, signs, goal and decorations).
-`npm run validate:levels` checks the structure. It also simulates Rishi's
-real jump physics to prove that the goal, every checkpoint and every coin can
-be reached. The unit tests run the same validation.
+Levels are JSON files: a tile grid using characters, plus lists of entities.
+`npm run validate:levels` checks the structure. It also runs a
+reachability search with Rishi's real jump physics, assuming no power-ups.
+That search proves the goal, every checkpoint and every coin can be reached.
+It follows platforms, springs and portals. The unit tests run the same
+validation.
+
+Tile characters:
+
+| Characters | Meaning |
+| --- | --- |
+| `#` | ground |
+| `B` | brick |
+| `?` | coin gem |
+| `M` | heart gem |
+| `G` | growth gem |
+| `F` | spark gem |
+| `C` | cape gem |
+| `*` | star gem |
+| `Z` | speed gem |
+| `/` `\` | steep slopes (45°) |
+| `a` `b` and `c` `d` | gentle slopes, up and down (two tiles per slope) |
+| `w` | fake wall: looks like ground, but Rishi can walk through it |
+| `=` | one-way platform |
+
+See `src/engine/Tiles.js` for every character.
+
+Entity types:
+
+* enemies, coins, checkpoints, signs, goal and decorations
+* `platform`, with a path of `h`, `v`, `circle` or `fall`, a width in tiles,
+  a range or radius, a period and a phase
+* `spring`
+* `portal`, which has an `id` and a `to`, and is paired with another portal
+
+A level can also have `rooms`: column ranges with their own camera limits and
+a cave background, used for bonus rooms. Hidden-wall areas are found
+automatically. The first time Rishi walks into one, it shows **SECRET!** and
+turns see-through.
+
+Each level is generated by a builder script. The JSON can still be edited by
+hand. To regenerate a level, then check it:
+
+```bash
+python3 tools/levels/build_1_2.py
+```
+
+```bash
+npm run validate:levels
+```
 
 ## iPhone behaviour that needs testing on a real device
 
-Phase 1 was tested in desktop Chromium and in Chromium with iPhone emulation
-(844 × 390, touch, DPR 3). **It has not been tested on a physical iPhone or
-in real Safari.** These behaviours need a manual check on a device:
+Phases 1 and 2 were tested in desktop Chromium and in Chromium with iPhone
+emulation (844 × 390, touch, DPR 3). **They have not been tested on a
+physical iPhone or in real Safari.** These behaviours need a manual check on
+a device:
 
 * Audio starts on the first tap. The ring/silent switch mutes Web Audio.
   Audio resumes after a phone call or after switching apps.
@@ -154,23 +247,37 @@ in real Safari.** These behaviours need a manual check on a device:
 * Frame pacing on 120 Hz ProMotion displays and in Low Power Mode (30 fps).
   Physics is frame-rate independent by design, and the unit tests cover this.
 * Rotating mid-game, and the portrait rotate prompt.
+* Phase 2 controls on touch: tapping RUN while holding a direction to throw
+  a spark, holding JUMP to glide, and pressing SPIN in the air to flap.
+* Readability on a real screen: the power outlines, the see-through secret
+  wall and the HUD timer bars.
 
 ## Roadmap
+
+The phases follow the project specification.
 
 | Phase | Content |
 | --- | --- |
 | **1 (done)** | Engine, Rishi movement and animation, 4 enemy types, coins, gem blocks, checkpoints, goal, HUD, saves (3 slots, export/import), PWA and offline, touch/keyboard/gamepad, World 1-1, tests |
-| 2 | Power-ups: Super Rishi (grow), projectile power, the golden cape glide (uses the existing glide frame), star invincibility, speed boots; `Projectile.js` |
-| 3 | Terrain: slopes, moving and falling platforms, springs, pipes and portals, water and swimming, ladders |
-| 4 | Rest of World 1 (1-2 … 1-4), World 2 and World 3, each ending in a boss level (`Boss.js`) |
-| 5 | Worlds 4–8, secret exits, hidden collectibles |
-| 6 | Polish: more music, accessibility options, a time-attack mode, final ending |
+| **2 (done)** | Slopes, moving/falling/circling platforms, springs, power-ups (growth, spark, golden cape, star, speed shoes), sparks and acorns, shellback/nutling/moundmole, hidden walls, portals, bonus rooms, World 1-2, tests |
+| 3 | Complete World 1: 1-3 and 1-4, the World 1 boss (`Boss.js`), world progression |
+| 4 | Worlds 2–8 with their tilesets, music, and underwater and castle enemies |
+| 5 | Polish: more music, accessibility options, a time-attack mode, final ending |
+| 6 | iPhone deployment and checks on a real device |
 
-Remaining 31 levels, 4 per world:
+**Not done yet:**
+
+* **Swimming and the underwater enemies** are planned for the Ocean Kingdom
+  (Phase 4).
+* **Sliding down slopes** is not implemented. It needs a DOWN input, which
+  the touch layout does not have yet.
+* **Bosses** come in Phase 3.
+
+Remaining 30 levels, 4 per world:
 
 | World | Name (theme) | Levels |
 | --- | --- | --- |
-| 1 | Sunny Meadows (meadow) | 1-1 ✔ built; 1-2, 1-3, 1-4 (boss) |
+| 1 | Sunny Meadows (meadow) | 1-1 ✔, 1-2 ✔ built; 1-3, 1-4 (boss) |
 | 2 | Crystal Caverns (cave) | 2-1 … 2-4 |
 | 3 | Golden Desert (desert) | 3-1 … 3-4 |
 | 4 | Ocean Kingdom (ocean) | 4-1 … 4-4 |

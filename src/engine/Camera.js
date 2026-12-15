@@ -20,6 +20,7 @@ export class Camera {
     this.prevY = 0;
     this.worldW = w;
     this.worldH = h;
+    this.minX = 0; // left edge of the current room (bonus rooms have their own)
     this.lookAhead = 0;
     this.targetY = null;
     this.deadZone = 8;
@@ -33,9 +34,11 @@ export class Camera {
     this.clamp();
   }
 
-  setBounds(worldW, worldH) {
+  /** Visible area: x in [minX, worldW], y in [0, worldH]. */
+  setBounds(worldW, worldH, minX = 0) {
     this.worldW = worldW;
     this.worldH = worldH;
+    this.minX = minX;
     this.clamp();
   }
 
@@ -79,8 +82,9 @@ export class Camera {
   }
 
   clamp() {
-    if (this.worldW <= this.w) this.x = (this.worldW - this.w) / 2;
-    else this.x = Math.min(Math.max(this.x, 0), this.worldW - this.w);
+    const roomW = this.worldW - this.minX;
+    if (roomW <= this.w) this.x = this.minX + (roomW - this.w) / 2;
+    else this.x = Math.min(Math.max(this.x, this.minX), this.worldW - this.w);
     if (this.worldH <= this.h) this.y = this.worldH - this.h;
     else this.y = Math.min(Math.max(this.y, 0), this.worldH - this.h);
   }

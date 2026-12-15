@@ -5,13 +5,22 @@ import { moveBody } from '../engine/Collision.js';
  * Collectible items that pop out of gem blocks. After emerging they drift
  * sideways and fall (hearts float down gently), bouncing off walls, so they
  * can always be collected from the ground.
- *  heart - restores one heart (Phase 1)
- *  life  - extra life badge (Phase 1)
- * Phase 2 adds: growth, projectile, golden cape, invincibility star, speed.
+ *  heart  - restores one heart
+ *  life   - extra life badge
+ *  growth - Growth Sprout: Rishi grows sturdier (absorbs one hit) + 1 heart
+ *  spark  - Spark Flower: throw bouncing star-sparks with RUN. Stays put.
+ *  cape   - Golden Leaf: the golden cape (glide, mid-air twirl). Sways down.
+ *  star   - Shine Star: invincible for a while. Bounces along.
+ *  speed  - Zoom Shoes: faster running for a while.
  */
 export const ITEM_KINDS = {
   heart: { w: 12, h: 11, speed: 38, gravity: 500, maxFall: 70 },
   life: { w: 14, h: 14, speed: 62, gravity: 900, maxFall: 360 },
+  growth: { w: 14, h: 14, speed: 55, gravity: 900, maxFall: 360 },
+  spark: { w: 14, h: 15, speed: 0, gravity: 900, maxFall: 360 },
+  cape: { w: 14, h: 12, speed: 0, gravity: 220, maxFall: 38, sway: 46, popVy: -150 },
+  star: { w: 14, h: 14, speed: 70, gravity: 900, maxFall: 360, bounceVy: -270 },
+  speed: { w: 14, h: 13, speed: 70, gravity: 900, maxFall: 360 },
 };
 
 export class PowerUp {
@@ -43,14 +52,22 @@ export class PowerUp {
     if (this.riseT < 1) {
       this.riseT = Math.min(1, this.riseT + dt * 2.5);
       this.y = this.startY - (TILE - 0.01) * this.riseT;
-      if (this.riseT >= 1) this.y = this.startY - TILE;
+      if (this.riseT >= 1) {
+        this.y = this.startY - TILE;
+        if (this.cfg.popVy) this.vy = this.cfg.popVy;
+      }
       return;
     }
     if (!map) return;
-    this.vx = this.dir * this.cfg.speed;
-    this.vy = Math.min(this.vy + this.cfg.gravity * dt, this.cfg.maxFall);
-    moveBody(this, map, dt, { cornerCorrection: false, revealHidden: false });
-    if (this.hitWall) this.dir = -this.hitWall;
+    const k = this.cfg;
+    this.vx = k.sway ? Math.cos(this.t * 3) * k.sway : this.dir * k.speed;
+    this.vy = Math.min(this.vy + k.gravity * dt, k.maxFall);
+    moveBody(this, map, dt, { cornerCorrection: false, revealHidden: false, noSnap: true });
+    if (this.hitWall && !k.sway) this.dir = -this.hitWall;
+    if (this.onGround && k.bounceVy) {
+      this.vy = k.bounceVy;
+      this.onGround = false;
+    }
     if (this.y > map.pixelHeight + 32) this.collected = true; // fell away
   }
 

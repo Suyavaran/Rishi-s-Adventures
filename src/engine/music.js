@@ -69,6 +69,46 @@ export const SONGS = {
     ],
   },
 
+  // World 1-2 "Rolling Ridge" (original)
+  ridge: {
+    bpm: 138,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.15,
+        notes: `G5 . B5 D6 . B5 G5 . | A5 . C6 E6 . D6 C6 . | B5 . D6 G6 . F#6 E6 D6 | E6 . D6 . B5 . . . |
+                G5 . B5 D6 . B5 G5 . | A5 . C6 E6 . C6 A5 . | B5 A5 G5 F#5 . A5 . F#5 | G5 . . . _ . D5 . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.24,
+        notes: `G2 . D3 . G3 . D3 . | A2 . E3 . C3 . E3 . | G2 . D3 . B2 . D3 . | C3 . G3 . D3 . A3 . |
+                G2 . D3 . G3 . D3 . | A2 . E3 . C3 . E3 . | D3 . A3 . D3 . F#3 . | G2 . D3 . G2 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `B4 . . . D5 . . . | C5 . . . E5 . . . | D5 . . . B4 . . . | C5 . . . A4 . . . |
+                B4 . . . D5 . . . | C5 . . . E5 . . . | D5 . . . C5 . . . | B4 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.12, notes: `k _ h _ s _ h h | k _ h k s _ h _ |`.repeat(4) },
+    ],
+  },
+
+  // Shine Star invincibility (original)
+  star: {
+    bpm: 168,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      { inst: 'lead', vol: 0.14, notes: `C6 . G5 C6 E6 . C6 G5 | D6 . A5 D6 F6 . D6 A5 | C6 . G5 C6 E6 . G6 . | F6 E6 D6 C6 D6 . . . |` },
+      { inst: 'bass', vol: 0.22, notes: `C3 C4 C3 C4 C3 C4 C3 C4 | D3 D4 D3 D4 D3 D4 D3 D4 | C3 C4 C3 C4 E3 E4 E3 E4 | F3 F4 G3 G4 G3 G4 G2 G3 |` },
+      { inst: 'drums', vol: 0.13, notes: `k h s h k h s h |`.repeat(4) },
+    ],
+  },
+
   clear: {
     bpm: 150,
     stepsPerBeat: 4,
