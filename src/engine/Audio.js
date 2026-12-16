@@ -292,6 +292,57 @@ export class AudioEngine {
         this.noiseBurst({ dur: 0.3, vol: 0.22, freq: 300 });
         this.tone({ type: 'square', freq: 70, freqEnd: 50, dur: 0.3, vol: 0.14 });
         break;
+      // Phase 4
+      case 'splash':
+        this.noiseBurst({ dur: 0.3, vol: 0.16, filter: 'bandpass', freq: 900, q: 0.8 });
+        this.tone({ type: 'sine', freq: 300, freqEnd: 700, dur: 0.12, vol: 0.08 });
+        break;
+      case 'swim':
+        this.tone({ type: 'sine', freq: 420, freqEnd: 620, dur: 0.1, vol: 0.09 });
+        this.noiseBurst({ dur: 0.1, vol: 0.05, filter: 'bandpass', freq: 1500, q: 2 });
+        break;
+      case 'climb':
+        this.noiseBurst({ dur: 0.06, vol: 0.06, filter: 'highpass', freq: 3000 });
+        break;
+      case 'bounce':
+        this.tone({ type: 'triangle', freq: 200, freqEnd: 900, dur: 0.22, vol: 0.2, vibrato: 25 });
+        break;
+      case 'clank':
+        this.tone({ type: 'square', freq: 1200, freqEnd: 900, dur: 0.12, vol: 0.08 });
+        this.noiseBurst({ dur: 0.12, vol: 0.12, filter: 'highpass', freq: 4000 });
+        break;
+      case 'shatter':
+        this.noiseBurst({ dur: 0.3, vol: 0.18, filter: 'highpass', freq: 2500 });
+        this.tone({ wave: P, freq: 1800, freqEnd: 900, dur: 0.15, vol: 0.05 });
+        break;
+      case 'crush':
+        this.tone({ type: 'triangle', freq: 90, freqEnd: 40, dur: 0.3, vol: 0.35 });
+        this.noiseBurst({ dur: 0.35, vol: 0.22, freq: 500 });
+        break;
+      case 'lavaburn':
+        this.noiseBurst({ dur: 0.5, vol: 0.2, filter: 'bandpass', freq: 1200, q: 0.6 });
+        this.tone({ type: 'square', freq: 600, freqEnd: 120, dur: 0.4, vol: 0.1 });
+        break;
+      case 'sandsink':
+        this.noiseBurst({ dur: 0.6, vol: 0.14, freq: 600 });
+        break;
+      case 'bossshoot':
+        this.tone({ wave: P, freq: 700, freqEnd: 300, dur: 0.18, vol: 0.1 });
+        break;
+      case 'bossslam':
+        this.tone({ type: 'triangle', freq: 120, freqEnd: 40, dur: 0.4, vol: 0.4 });
+        this.noiseBurst({ dur: 0.4, vol: 0.25, freq: 700 });
+        break;
+      case 'bossdig':
+        this.noiseBurst({ dur: 0.4, vol: 0.14, filter: 'bandpass', freq: 500, q: 0.7 });
+        break;
+      case 'bossswoop':
+        this.noiseBurst({ dur: 0.35, vol: 0.12, filter: 'bandpass', freq: 2200, q: 1.5 });
+        this.tone({ type: 'sine', freq: 900, freqEnd: 300, dur: 0.3, vol: 0.06 });
+        break;
+      case 'thunder':
+        this.noiseBurst({ dur: 0.7, vol: 0.3, freq: 300 });
+        break;
       case 'gateopen':
         [392, 523, 659, 784].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.08, dur: 0.12, vol: 0.09 }));
         this.noiseBurst({ dur: 0.25, vol: 0.12, freq: 700 });

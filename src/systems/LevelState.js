@@ -638,7 +638,7 @@ export class LevelState {
       this.bossFight = 'active';
       this.setGates(true);
       b.wake();
-      this.emit('bossstart', b.cx, b.y, { name: b.name });
+      this.emit('bossstart', b.cx, b.y, { name: b.name, tip: b.cfg.tip });
     }
     if (this.bossFight === 'idle') return;
     b.update(dt, this.map, this);
@@ -647,7 +647,7 @@ export class LevelState {
       this.setGates(false);
       this.emit('bossdefeated', p.cx, p.y);
     }
-    if (!b.alive || p.dead || !aabbOverlap(p, b)) return;
+    if (!b.alive || p.dead || b.hidden || !aabbOverlap(p, b)) return;
 
     const descending = p.vy > 0 || p.y > p.prevY;
     const stomp = descending && p.prevY + p.h <= b.prevY + 12;
@@ -665,7 +665,13 @@ export class LevelState {
       p.vx = p.cx < b.cx ? -160 : 160;
       return;
     }
-    if (stomp) {
+    if (stomp && b.guarded) {
+      // spikes out / claws up / on fire: stomping now hurts
+      if (!p.invulnerable) this.hurtPlayer();
+      if (!p.dead) p.bounce(false, false);
+      p.y = Math.min(p.y, b.y - p.h);
+      this.emit('bossguard', b.cx, b.y);
+    } else if (stomp) {
       const spin = p.spinning;
       const defeated = b.hit(p.cx);
       p.bounce(true, spin);

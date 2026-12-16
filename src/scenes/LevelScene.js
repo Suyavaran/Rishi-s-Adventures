@@ -51,6 +51,7 @@ export class LevelScene {
       hearts: this.g.profile.abilities.maxHearts,
       power: this.g.profile.abilities.powerup,
     });
+    if (game.art.useTheme) game.art.useTheme(this.level.data.theme || 'meadow');
     this.renderer.setLevel(this.level);
     this.camera.setView(this.g.renderer.w, this.g.renderer.h);
     this.room = null;
@@ -79,7 +80,7 @@ export class LevelScene {
   }
 
   get levelMusic() {
-    if (this.level && this.level.bossFight === 'active') return 'boss';
+    if (this.level && this.level.bossFight === 'active') return (this.level.boss && this.level.boss.cfg.music) || 'boss';
     return this.data.music || 'meadow';
   }
 
@@ -198,6 +199,41 @@ export class LevelScene {
     const fx = this.particles;
     for (const e of events) {
       switch (e.type) {
+        case 'splash':
+          a.play('splash');
+          fx.debris(e.x, e.y - 20);
+          break;
+        case 'swim':
+        case 'climb':
+        case 'bounce':
+        case 'clank':
+          a.play(e.type);
+          if (e.type === 'bounce') fx.sparkle(e.x, e.y, 3);
+          break;
+        case 'shatter':
+          a.play('shatter');
+          fx.debris(e.x, e.y - 4);
+          break;
+        case 'crush':
+          a.play('crush');
+          fx.landing(e.x, e.y);
+          this.shake(2, 0.25);
+          break;
+        case 'lavaburn':
+        case 'sandsink':
+          a.play(e.type);
+          fx.poof(e.x, e.y);
+          break;
+        case 'bossshoot':
+        case 'bossdig':
+        case 'bossswoop':
+          a.play(e.type);
+          break;
+        case 'bossslam':
+        case 'thunder':
+          a.play(e.type);
+          this.shake(3, 0.35);
+          break;
         case 'jump':
           a.play('jump');
           break;
@@ -328,9 +364,9 @@ export class LevelScene {
         case 'bossstart':
           a.play('gateclose');
           a.play('bossroar');
-          a.playMusic('boss');
+          a.playMusic(this.levelMusic);
           this.shake(2, 0.5);
-          this.banner = { text: e.name, sub: 'STOMP IT WHEN IT IS DIZZY!', t: 2.2 };
+          this.banner = { text: e.name, sub: e.tip || 'STOMP IT WHEN IT IS DIZZY!', t: 2.4 };
           break;
         case 'bosscharge':
         case 'bossleap':
@@ -353,6 +389,9 @@ export class LevelScene {
           fx.stars(e.x, e.y);
           fx.text(e.x, e.y - 12, e.hp === 1 ? 'ONE MORE!' : 'OUCH!', '#ff9ac0');
           this.shake(2, 0.25);
+          break;
+        case 'bossguard':
+          a.play('clank');
           break;
         case 'bosschip':
           a.play('bosschip');

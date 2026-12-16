@@ -57,15 +57,18 @@ export class LevelRenderer {
       ctx.fillStyle = bands[i];
       ctx.fillRect(0, i * bandH, view.w, bandH + 1);
     }
-    // sun
-    ctx.fillStyle = '#fff6c0';
-    const sunX = Math.round(view.w * 0.82 - camX * 0.02);
-    ctx.beginPath();
-    ctx.fillRect(sunX - 9, 16, 18, 18);
-    ctx.fillRect(sunX - 11, 18, 22, 14);
-    ctx.fillRect(sunX - 7, 14, 14, 22);
-    ctx.fillStyle = '#ffe680';
-    ctx.fillRect(sunX - 7, 18, 14, 14);
+    if (bg.sun) {
+      const k = bg.sun.big ? 1.6 : 1;
+      const sunX = Math.round(view.w * 0.82 - camX * 0.02);
+      const r = (n) => Math.round(n * k);
+      ctx.fillStyle = bg.sun.color;
+      ctx.fillRect(sunX - r(9), 16, r(18), r(18));
+      ctx.fillRect(sunX - r(11), 16 + r(2), r(22), r(14));
+      ctx.fillRect(sunX - r(7), 16 - r(2), r(14), r(22));
+      ctx.fillStyle = bg.sun.core;
+      ctx.fillRect(sunX - r(7), 16 + r(2), r(14), r(14));
+    }
+    if (bg.twinkle) this.drawTwinkles(ctx, view, camX, time);
 
     let lowest = 0;
     for (const layer of bg.layers) {
@@ -79,8 +82,142 @@ export class LevelRenderer {
       lowest = Math.max(lowest, y + layer.canvas.height);
     }
     if (lowest < view.h) {
-      ctx.fillStyle = '#2c8c44';
+      ctx.fillStyle = bg.ground || '#2c8c44';
       ctx.fillRect(0, lowest, view.w, view.h - lowest);
+    }
+  }
+
+  drawTwinkles(ctx, view, camX, time) {
+    for (let i = 0; i < 40; i++) {
+      const x = Math.round((((i * 97.3 - camX * 0.05) % view.w) + view.w) % view.w);
+      const y = Math.round((i * 53.7) % (view.h * 0.7));
+      if (Math.floor(time * 2 + i) % 4 === 0) continue;
+      ctx.fillStyle = i % 3 ? '#7a5cff' : '#9ff7e0';
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+
+  /** Weather / ambience in front of the background (snow, embers, fireflies). */
+  drawAmbience(ctx, view, camX, camY, time, level) {
+    const bg = this.art.background;
+    const wind = level && level.windAt ? level.windAt(level.time) : 0;
+    if (bg.snowfall || wind) {
+      ctx.fillStyle = '#ffffff';
+      const drift = wind ? wind * 2.2 : -12;
+      for (let i = 0; i < (wind ? 70 : 40); i++) {
+        const sp = 18 + (i % 5) * 7;
+        const x = Math.round((((i * 61.7 + time * drift - camX * 0.6) % view.w) + view.w) % view.w);
+        const y = Math.round((((i * 37.3 + time * sp - camY * 0.6) % view.h) + view.h) % view.h);
+        ctx.fillRect(x, y, wind && i % 2 ? 3 : 1, 1);
+      }
+    }
+    if (bg.embers) {
+      for (let i = 0; i < 30; i++) {
+        const x = Math.round((((i * 71.3 + Math.sin(time + i) * 8 - camX * 0.5) % view.w) + view.w) % view.w);
+        const y = Math.round((((i * 43.1 - time * (14 + (i % 4) * 6)) % view.h) + view.h) % view.h);
+        ctx.fillStyle = i % 3 ? '#ff8a3a' : '#ffd84a';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    if (bg.fireflies) {
+      for (let i = 0; i < 16; i++) {
+        if (Math.floor(time * 1.5 + i * 0.7) % 3 === 0) continue;
+        const x = Math.round((((i * 113.7 + Math.sin(time * 0.7 + i) * 20 - camX * 0.7) % view.w) + view.w) % view.w);
+        const y = Math.round(view.h * 0.3 + ((i * 29) % (view.h * 0.5)) + Math.cos(time + i) * 6);
+        ctx.fillStyle = '#e8ff8a';
+        ctx.fillRect(x, y, 2, 1);
+      }
+    }
+  }
+
+  /** Translucent water over the water layer, with an animated surface. */
+  drawWater(ctx, view, level, camX, camY) {
+    const map = level.map;
+    if (!map.hasWater) return;
+    const tx0 = Math.max(0, Math.floor(camX / TILE));
+    const tx1 = Math.min(map.width - 1, Math.floor((camX + view.w) / TILE));
+    const ty0 = Math.max(0, Math.floor(camY / TILE));
+    const ty1 = Math.min(map.height - 1, Math.floor((camY + view.h) / TILE));
+    const t = this.time;
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const v = map.waterAt(tx, ty);
+        if (!v || map.isSolid(tx, ty)) continue;
+        const x = tx * TILE - camX;
+        const y = ty * TILE - camY;
+        const surface = !map.waterAt(tx, ty - 1) && !map.isSolid(tx, ty - 1);
+        ctx.fillStyle = v > 1 ? 'rgba(40,140,230,0.38)' : 'rgba(30,110,220,0.34)';
+        if (surface) {
+          for (let i = 0; i < TILE; i += 2) {
+            const w = Math.round(2 + Math.sin((tx * TILE + i) * 0.35 + t * 3) * 1.5);
+            ctx.fillRect(x + i, y + w, 2, TILE - w);
+            ctx.fillStyle = 'rgba(200,240,255,0.7)';
+            ctx.fillRect(x + i, y + w, 2, 1);
+            ctx.fillStyle = v > 1 ? 'rgba(40,140,230,0.38)' : 'rgba(30,110,220,0.34)';
+          }
+        } else ctx.fillRect(x, y, TILE, TILE);
+        // current streaks
+        if (v >= 2) {
+          ctx.fillStyle = 'rgba(220,245,255,0.45)';
+          const dir = v === 2 ? -1 : v === 3 ? 1 : 0;
+          const ph = ((t * 40 * (dir || 1) + tx * 7) % TILE + TILE) % TILE;
+          if (dir) ctx.fillRect(x + Math.round(ph), y + ((tx * 5 + ty * 3) % 12) + 2, 4, 1);
+          else ctx.fillRect(x + ((tx * 5) % 12) + 2, y + Math.round(v === 4 ? TILE - ph : ph), 1, 4);
+        }
+      }
+    }
+  }
+
+  drawTrap(ctx, view, t, camX, camY, alpha) {
+    const spr = this.art.sprites.trap;
+    switch (t.kind) {
+      case 'spinner': {
+        if (Math.abs(t.px - camX - view.w / 2) > view.w) return;
+        const balls = t.balls();
+        // chain links between the balls
+        ctx.fillStyle = '#5a5e68';
+        for (let i = 0; i < balls.length; i++) {
+          const [bx, by] = balls[i];
+          const [ax, ay] = i ? balls[i - 1] : [t.px, t.py];
+          ctx.fillRect(Math.round((ax + bx) / 2 - camX) - 1, Math.round((ay + by) / 2 - camY) - 1, 2, 2);
+        }
+        const img = spr.ball[Math.floor(this.time * 8) % 2];
+        for (const [bx, by] of balls) ctx.drawImage(img, Math.round(bx - img.width / 2 - camX), Math.round(by - img.height / 2 - camY));
+        break;
+      }
+      case 'crusher': {
+        const x = Math.round(lerp(t.prevX, t.x, alpha) - camX + (t.mode === 'shake' ? (Math.floor(t.modeT * 30) % 2 ? 1 : -1) : 0));
+        const y = Math.round(lerp(t.prevY, t.y, alpha) - camY);
+        if (x > view.w || x + t.w < 0) return;
+        const img = spr.crusher[t.mode === 'fall' || t.mode === 'shake' ? 1 : 0];
+        ctx.drawImage(img, x, y, t.w, t.h);
+        break;
+      }
+      case 'flamejet': {
+        const st = t.jetState;
+        const r = t.flameRect();
+        if (r.x - camX > view.w || r.x + r.w - camX < 0) return;
+        if (st === 'warn') {
+          ctx.fillStyle = Math.floor(this.time * 20) % 2 ? '#ffd84a' : '#ff6a1c';
+          const ny = t.dir < 0 ? t.ty * TILE - 3 : (t.ty + 1) * TILE + 1;
+          ctx.fillRect(Math.round(r.x + 3 - camX), Math.round(ny - camY), r.w - 6, 2);
+        } else if (st === 'on') {
+          const f = spr.flame[Math.floor(this.time * 12) % 2];
+          for (let k = 0; k < t.length; k++) {
+            const yy = t.dir < 0 ? t.ty * TILE - (k + 1) * TILE : (t.ty + 1 + k) * TILE;
+            ctx.drawImage(f, Math.round(t.tx * TILE - camX), Math.round(yy - camY));
+          }
+        }
+        break;
+      }
+      case 'lavabubble': {
+        if (!t.up) return;
+        const img = spr.bubble[t.vy < 0 ? 0 : 1];
+        ctx.drawImage(img, Math.round(t.x + t.w / 2 - img.width / 2 - camX), Math.round(t.y + t.h / 2 - img.height / 2 - camY));
+        break;
+      }
+      default:
+        break;
     }
   }
 
@@ -115,8 +252,36 @@ export class LevelRenderer {
         pose = 'crouch';
         break;
       case 'leap':
+      case 'hop':
+      case 'erupt':
         pose = 'leap';
         break;
+      case 'shoot':
+      case 'dig':
+        pose = 'windup';
+        if (b.state === 'dig') dx = Math.floor(t * 30) % 2 ? 1 : -1;
+        break;
+      case 'hover':
+      case 'swoop':
+      case 'rise':
+      case 'perch':
+        pose = Math.floor(t * (b.state === 'swoop' ? 14 : 8)) % 2 ? 'charge1' : 'charge0';
+        if (b.state === 'perch' && b.onGround) pose = 'walk0';
+        break;
+      case 'tired':
+        pose = 'stun';
+        break;
+      case 'burrowed': {
+        // a moving hump of sand / earth
+        const bx = Math.round(lerp(b.prevX, b.x, alpha) + b.w / 2 - camX);
+        const by = Math.round(b.floorY - camY);
+        ctx.fillStyle = '#c89a56';
+        ctx.fillRect(bx - 10, by - 4, 20, 4);
+        ctx.fillRect(bx - 6, by - 7, 12, 3);
+        ctx.fillStyle = '#f4d896';
+        for (let i = 0; i < 4; i++) ctx.fillRect(bx - 12 + ((Math.floor(t * 20) + i * 7) % 24), by - 9 - ((i * 3 + Math.floor(t * 30)) % 6), 2, 2);
+        return;
+      }
       default:
         pose = 'hurt';
     }
@@ -134,11 +299,16 @@ export class LevelRenderer {
       return;
     }
     ctx.drawImage(img, Math.round(x - img.width / 2 + dx), Math.round(y - img.height + 1));
+    if (b.guarded && Math.floor(t * 10) % 2) {
+      // warning glint: don't stomp now
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(x - 1), Math.round(y - img.height - 4), 3, 3);
+    }
     if (b.state === 'sleep') {
       // snoring
       const k = Math.floor(t * 1.5) % 3;
       for (let i = 0; i <= k; i++) drawText(ctx, 'Z', Math.round(x - 8 + i * 7), Math.round(y - img.height - 6 - i * 7), { color: '#ffffff', outline: '#1a1030' });
-    } else if (b.state === 'stunned') {
+    } else if (b.state === 'stunned' || b.state === 'tired') {
       // dizzy stars circling the head
       const hx = x + (b.dir > 0 ? 14 : -14);
       const hy = y - img.height + 4;
@@ -260,6 +430,27 @@ export class LevelRenderer {
           }
           case T.GATE_OPEN:
             continue; // raised out of sight until the fight starts
+          case T.QUICKSAND:
+            src = ts.quicksand(map.get(tx, ty - 1) !== T.QUICKSAND, Math.floor(this.time * 3));
+            break;
+          case T.LAVA:
+            src = ts.lava(map.get(tx, ty - 1) !== T.LAVA, Math.floor(this.time * 5) + tx);
+            break;
+          case T.VINE:
+            src = ts.vine(ty);
+            break;
+          case T.BOUNCE: {
+            const squash = level.player.onGround === false && level.player.vy < -300 && Math.abs(level.player.cx - (tx * TILE + 8)) < 24 && level.player.bottom > ty * TILE - 40;
+            src = ts.bounce(map.get(tx - 1, ty) !== T.BOUNCE, map.get(tx + 1, ty) !== T.BOUNCE);
+            if (squash) {
+              ctx.drawImage(tsc, src[0], src[1], TILE, TILE, tx * TILE - camX, ty * TILE - camY + 2, TILE, TILE - 2);
+              continue;
+            }
+            break;
+          }
+          case T.CLOUD:
+            src = ts.cloud(map.get(tx - 1, ty) !== T.CLOUD, map.get(tx + 1, ty) !== T.CLOUD);
+            break;
           case T.COIN: {
             // a coin set into a secret wall is drawn in front of wall-coloured
             // ground (a hint), not over a hole showing the sky
@@ -330,6 +521,9 @@ export class LevelRenderer {
       }
     }
 
+    // ---- traps
+    for (const t of level.traps || []) this.drawTrap(ctx, view, t, camX, camY, alpha);
+
     // ---- items
     for (const it of level.items) {
       if (it.collected) continue;
@@ -348,7 +542,7 @@ export class LevelRenderer {
       const sx = Math.round(x + e.w / 2 - camX);
       const sy = Math.round(y + e.h - camY);
       if (sx < -32 || sx > view.w + 32) continue;
-      const set = art.sprites[e.kind];
+      const set = (art.skin && art.skin[e.kind]) || art.sprites[e.kind];
       let img;
       let dx = 0;
       const side = e.dir > 0 ? 'right' : 'left';
@@ -364,6 +558,14 @@ export class LevelRenderer {
         if (e.modeT < 1.5) dx = Math.floor(e.t * 24) % 2 ? 1 : -1; // about to wake up
       } else if (e.kind === 'shellback' && e.mode === 'roll') img = spr.shell[Math.floor(e.t * 20) % 4];
       else if (e.kind === 'nutling') img = set[e.windup > 0 ? 1 : 0][side];
+      else if (e.kind === 'emberknight') img = (e.mode === 'bare' ? spr.emberknightBare : set)[Math.floor(e.t * 6) % 2][side];
+      else if (e.kind === 'crystalbat' && e.mode === 'hang') img = spr.crystalbatHang;
+      else if (e.kind === 'stalactite') {
+        img = set;
+        if (e.shaking) dx = Math.floor(e.t * 30) % 2 ? 1 : -1;
+        ctx.drawImage(img, sx - Math.floor(img.width / 2) + dx, Math.round(y - camY));
+        continue;
+      }
       else img = set[Math.floor(e.t * (e.kind === 'buzzwing' ? 12 : 6)) % 2][side];
       if (e.state === 'defeated' || (e.state === 'squashed' && e.kind !== 'grumbug')) {
         ctx.save();
@@ -391,6 +593,8 @@ export class LevelRenderer {
 
     // ---- Rishi
     this.drawRishi(ctx, level, camX, camY, alpha, opts.realTime || 0);
+    this.drawWater(ctx, view, level, camX, camY);
+    this.drawAmbience(ctx, view, camX, camY, opts.realTime || 0, level);
 
     // ---- sign speech bubbles
     const p = level.player;

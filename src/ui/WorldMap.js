@@ -30,6 +30,7 @@ export class WorldMapScene {
     game.audio.playMusic('title');
     game.touch.show(false);
     game.touch.showPause(false);
+    if (game.art.useTheme) game.art.useTheme('meadow');
   }
 
   get levelId() {

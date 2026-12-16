@@ -11,7 +11,8 @@ import { WorldMapScene } from './ui/WorldMap.js';
 import { LevelScene } from './scenes/LevelScene.js';
 import { buildTileset } from './gfx/TileArt.js';
 import { buildSprites } from './gfx/Sprites.js';
-import { buildMeadowBackground } from './gfx/Backgrounds.js';
+import { buildMeadowBackground, buildThemeBackground } from './gfx/Backgrounds.js';
+import { buildSkins } from './gfx/Sprites4.js';
 import { drawText } from './gfx/Font.js';
 import { TILE } from './engine/constants.js';
 
@@ -82,7 +83,24 @@ async function boot() {
     sprites: buildSprites(),
     background: buildMeadowBackground(),
     images: loader.images,
+    skin: null,
+    theme: 'meadow',
+    _themes: {},
+    /** Switch tiles, background and enemy colours to a world's theme. */
+    useTheme(theme) {
+      if (this.theme === theme) return;
+      let t = this._themes[theme];
+      if (!t) {
+        t = theme === 'meadow' ? { tiles: this._themes.meadow0.tiles, background: this._themes.meadow0.background, skin: null } : { tiles: buildTileset(theme), background: buildThemeBackground(theme), skin: buildSkins(this.sprites, theme) };
+        this._themes[theme] = t;
+      }
+      this.tiles = t.tiles;
+      this.background = t.background;
+      this.skin = t.skin;
+      this.theme = theme;
+    },
   };
+  art._themes.meadow0 = { tiles: art.tiles, background: art.background };
 
   const game = new Game({ renderer, input, audio, saves, assets: loader, touch });
   game.art = art;

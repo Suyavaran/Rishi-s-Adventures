@@ -126,6 +126,244 @@ export const SONGS = {
   },
 
   // Boss battle (original): driving E minor
+  // ---------------------------------------------------------- Phase 4 worlds
+  cave: {
+    // Crystal Caverns: slow, echoing A minor arpeggios
+    bpm: 112,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.12,
+        notes: `A4 . C5 . E5 . . . | D5 . C5 . B4 . . . | G4 . B4 . D5 . . . | E5 . . . _ . . . |
+                F4 . A4 . C5 . . . | E5 . D5 . C5 . . . | B4 . G#4 . E4 . F4 . | E4 . . . _ . . . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `A5 E5 C5 E5 A5 E5 C5 E5 | F5 C5 A4 C5 F5 C5 A4 C5 | G5 D5 B4 D5 G5 D5 B4 D5 | E5 B4 G#4 B4 E5 B4 G#4 B4 |
+                F5 C5 A4 C5 F5 C5 A4 C5 | A5 E5 C5 E5 A5 E5 C5 E5 | G#5 E5 B4 E5 G#5 E5 B4 E5 | A5 E5 C5 E5 A5 . _ . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.22,
+        notes: `A2 . . . A2 . . . | F2 . . . F2 . . . | G2 . . . G2 . . . | E2 . . . E2 . . . |
+                F2 . . . F2 . . . | A2 . . . A2 . . . | E2 . . . E2 . . . | A2 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.08, notes: `k _ _ _ h _ _ _ | k _ _ _ h _ h _ |`.repeat(4) },
+    ],
+  },
+  desert: {
+    // Golden Desert: D phrygian-dominant flavour, bouncy
+    bpm: 136,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.14,
+        notes: `D5 . D#5 . F#5 . G5 . | A5 . G5 F#5 D#5 . D5 . | C5 . D5 . D#5 . F#5 . | D5 . . . _ . A4 . |
+                D5 . F#5 . A5 . C6 . | A#5 . A5 . G5 . F#5 . | G5 F#5 D#5 . D5 . C5 . | D5 . . . _ . . . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.23,
+        notes: `D3 . A3 . D3 . A3 . | D3 . A3 . D3 . A3 . | C3 . G3 . C3 . G3 . | D3 . A3 . D3 . D#3 . |
+                D3 . A3 . D3 . A3 . | G2 . D3 . G2 . D3 . | C3 . G3 . C3 . A2 . | D3 . A2 . D3 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `F#4 . . . A4 . . . | F#4 . . . A4 . . . | E4 . . . G4 . . . | F#4 . . . A4 . . . |
+                F#4 . . . A4 . . . | G4 . . . A#4 . . . | G4 . . . E4 . . . | F#4 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.12, notes: `k _ h k s _ h _ | k _ h _ s _ h h |`.repeat(4) },
+    ],
+  },
+  ocean: {
+    // Ocean Kingdom (beach): sunny F major, laid back
+    bpm: 120,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.14,
+        notes: `C5 . F5 . A5 . . G5 | F5 . . . D5 . C5 . | A#4 . D5 . F5 . . E5 | D5 . . . _ . C5 . |
+                C5 . F5 . A5 . C6 . | D6 . C6 . A5 . F5 . | G5 . . . A5 . G5 . | F5 . . . _ . . . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.22,
+        notes: `F2 . . C3 F3 . C3 . | D2 . . A2 D3 . A2 . | A#2 . . F3 A#3 . F3 . | C3 . . G3 C3 . G2 . |
+                F2 . . C3 F3 . C3 . | D2 . . A2 D3 . A2 . | C3 . . G3 C3 . E3 . | F2 . C3 . F2 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `A4 . . . C5 . . . | F4 . . . A4 . . . | D4 . . . F4 . . . | E4 . . . G4 . . . |
+                A4 . . . C5 . . . | F4 . . . A4 . . . | E4 . . . G4 . . . | A4 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.1, notes: `k _ h _ s _ h k | _ k h _ s _ h _ |`.repeat(4) },
+    ],
+  },
+  underwater: {
+    // Ocean Kingdom (underwater): a gentle waltz-like float
+    bpm: 96,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'harmony',
+        vol: 0.1,
+        notes: `E5 . . . G5 . B5 . | A5 . . . . . G5 . | F#5 . . . A5 . D5 . | E5 . . . . . _ . |
+                C5 . . . E5 . G5 . | F#5 . . . E5 . D5 . | E5 . . . B4 . D#5 . | E5 . . . . . _ . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.2,
+        notes: `E3 . B3 . E4 . B3 . | C3 . G3 . C4 . G3 . | D3 . A3 . D4 . A3 . | E3 . B3 . E4 . B3 . |
+                A2 . E3 . A3 . E3 . | D3 . A3 . D4 . A3 . | B2 . F#3 . B3 . F#3 . | E3 . B3 . E3 . _ . |`,
+      },
+    ],
+  },
+  forest: {
+    // Enchanted Forest: mysterious G dorian, lilting
+    bpm: 128,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.13,
+        notes: `G4 . A#4 . D5 . E5 . | F5 . E5 . D5 . . . | C5 . D5 . E5 . G5 . | F5 . . . D5 . . . |
+                G4 . A#4 . D5 . F5 . | G5 . F5 . E5 . D5 . | C5 . A#4 . A4 . F4 . | G4 . . . _ . . . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `D5 A#4 G4 A#4 D5 A#4 G4 A#4 | C5 A4 F4 A4 C5 A4 F4 A4 | E5 C5 A4 C5 E5 C5 A4 C5 | D5 A#4 F4 A#4 D5 A#4 F4 A#4 |
+                D5 A#4 G4 A#4 D5 A#4 G4 A#4 | C5 A4 E4 A4 C5 A4 E4 A4 | A4 F4 C4 F4 A4 F4 C4 F4 | D5 A#4 G4 A#4 D5 . _ . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.21,
+        notes: `G2 . . . D3 . . . | F2 . . . C3 . . . | A2 . . . E3 . . . | A#2 . . . F3 . . . |
+                G2 . . . D3 . . . | C3 . . . G3 . . . | F2 . . . C3 . . . | G2 . D3 . G2 . _ . |`,
+      },
+      { inst: 'drums', vol: 0.08, notes: `k _ h _ h _ s _ | k _ h _ h k s _ |`.repeat(4) },
+    ],
+  },
+  snow: {
+    // Frost Mountains: crisp, sparkling B minor
+    bpm: 124,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.12,
+        notes: `B5 . F#5 . D5 . F#5 . | A5 . . . G5 . F#5 . | E5 . G5 . B5 . A5 . | F#5 . . . _ . . . |
+                D5 . F#5 . A5 . B5 . | C#6 . B5 . A5 . F#5 . | G5 . F#5 . E5 . C#5 . | B4 . . . _ . . . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.05,
+        notes: `B5 D6 F#6 D6 B5 D6 F#6 D6 | A5 C#6 E6 C#6 A5 C#6 E6 C#6 | G5 B5 E6 B5 G5 B5 E6 B5 | F#5 A#5 C#6 A#5 F#5 A#5 C#6 A#5 |
+                D5 F#5 A5 F#5 D5 F#5 A5 F#5 | A5 C#6 E6 C#6 A5 C#6 E6 C#6 | E5 G5 B5 G5 F#5 A#5 C#6 A#5 | B5 D6 F#6 D6 B5 . _ . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.21,
+        notes: `B2 . . . B2 . . . | A2 . . . A2 . . . | G2 . . . G2 . . . | F#2 . . . F#2 . . . |
+                D2 . . . D2 . . . | A2 . . . A2 . . . | E2 . . . F#2 . . . | B2 . F#2 . B2 . _ . |`,
+      },
+      { inst: 'drums', vol: 0.09, notes: `k _ h h s _ h h | k _ h h s _ h s |`.repeat(4) },
+    ],
+  },
+  sky: {
+    // Sky Islands: soaring, wide-interval G major
+    bpm: 140,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.14,
+        notes: `D5 . G5 . B5 . D6 . | C6 . B5 . A5 . . . | G5 . A5 . B5 . E6 . | D6 . . . _ . B5 . |
+                C6 . B5 . A5 . G5 . | E5 . G5 . C6 . E6 . | D6 . C6 . B5 . A5 . | G5 . . . _ . . . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.22,
+        notes: `G2 . D3 . G3 . D3 . | A2 . E3 . A3 . E3 . | E2 . B2 . E3 . B2 . | D3 . A3 . D3 . A2 . |
+                C3 . G3 . C4 . G3 . | A2 . E3 . A3 . E3 . | D3 . A3 . D3 . F#3 . | G2 . D3 . G2 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `B4 . . . D5 . . . | C5 . . . E5 . . . | B4 . . . G4 . . . | A4 . . . F#4 . . . |
+                E4 . . . G4 . . . | C5 . . . A4 . . . | F#4 . . . A4 . . . | B4 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.11, notes: `k _ h _ s _ h _ | k _ h k s _ h h |`.repeat(4) },
+    ],
+  },
+  castle: {
+    // Volcanic Fortress: driving C minor march
+    bpm: 150,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.13,
+        notes: `C5 . . C5 D#5 . G5 . | F#5 . F5 . D#5 . D5 . | C5 . . C5 D#5 . G#5 . | G5 . . . _ . . . |
+                G#5 . G5 . F5 . D#5 . | F5 . D#5 . D5 . C5 . | B4 . C5 . D5 . G4 . | C5 . . . _ . . . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.25,
+        notes: `C2 C3 C2 C3 C2 C3 C2 C3 | C2 C3 C2 C3 C2 C3 C2 C3 | G#1 G#2 G#1 G#2 G#1 G#2 G#1 G#2 | G1 G2 G1 G2 G1 G2 B1 B2 |
+                F2 F3 F2 F3 D#2 D#3 D#2 D#3 | D2 D3 D2 D3 C2 C3 C2 C3 | G1 G2 G1 G2 G1 G2 G1 G2 | C2 C3 C2 C3 C2 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `G4 . . . . . . . | A4 . . . G4 . . . | G#4 . . . . . . . | B4 . . . D5 . . . |
+                C5 . . . A#4 . . . | G#4 . . . G4 . . . | F4 . . . D4 . . . | D#4 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.13, notes: `k _ s _ k k s _ | k _ s _ k _ s s |`.repeat(4) },
+    ],
+  },
+  fortress: {
+    // Final boss: fast, relentless D minor
+    bpm: 172,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.14,
+        notes: `D5 . F5 . A5 . D6 . | C#6 . A5 . E5 . C#5 . | D5 . F5 . A#5 . D6 . | C6 . A5 . F5 . C5 . |
+                D6 . C6 . A#5 . A5 . | G5 . F5 . E5 . D5 . | C#5 . E5 . A5 . G5 . | F5 . E5 . D5 . . . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.26,
+        notes: `D2 D3 D2 D3 D2 D3 D2 D3 | A1 A2 A1 A2 A1 A2 A1 A2 | A#1 A#2 A#1 A#2 A#1 A#2 A#1 A#2 | F1 F2 F1 F2 F1 F2 F1 F2 |
+                G1 G2 G1 G2 G1 G2 G1 G2 | A#1 A#2 A#1 A#2 C2 C3 C2 C3 | A1 A2 A1 A2 A1 A2 C#2 C#3 | D2 D3 D2 D3 D2 D3 D2 D3 |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `A4 . . . F4 . . . | E4 . . . A4 . . . | F4 . . . D4 . . . | A4 . . . F4 . . . |
+                A#4 . . . D5 . . . | D5 . . . E5 . . . | E5 . . . C#5 . . . | D5 . . . A4 . . . |`,
+      },
+      { inst: 'drums', vol: 0.14, notes: `k h s h k k s h | k h s k k h s s |`.repeat(4) },
+    ],
+  },
+
   boss: {
     bpm: 160,
     stepsPerBeat: 2,

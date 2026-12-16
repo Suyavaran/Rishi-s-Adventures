@@ -391,3 +391,106 @@ describe('Phase 4: reachability and validation', () => {
     expect(errs).toMatch(/must sit in lava/);
   });
 });
+
+// ---------------------------------------------------------------- bosses
+describe('Phase 4: bosses of Worlds 2-8', () => {
+  /** A boss arena 50 wide with a ceiling, gates at cols 4/45. */
+  const arena = (kind) => {
+    const rows = [];
+    for (let y = 0; y < 16; y++) {
+      let r = '.'.repeat(50).split('');
+      if (y === 0 || y >= 14) r = r.map(() => '#');
+      if (y <= 9) {
+        r[4] = 'S';
+        r[45] = 'S';
+      } else if (y <= 13) {
+        r[4] = '!';
+        r[45] = '|';
+      }
+      rows.push(r.join(''));
+    }
+    const ents = [
+      { type: 'spawn', x: 2, y: 13 },
+      { type: 'boss', kind, x: 36, y: 13 },
+      { type: 'goal', x: 47, y: 13 },
+    ];
+    return new LevelState({ ...testLevel(rows, ents), id: '2-4', arena: { x: 4, w: 42, trigger: 10 } });
+  };
+  const dropOn = (lv) => {
+    const b = lv.boss;
+    const p = lv.player;
+    p.x = b.cx - p.w / 2;
+    p.y = b.y - p.h - 4;
+    p.prevY = p.y - 2;
+    p.vy = 120;
+    p.onGround = false;
+    return steps(lv, 3).map((e) => e.type);
+  };
+  const REST = ['tired', 'stunned'];
+  const EXPECT = {
+    geodon: ['hop', 'tired'],
+    kheprax: ['burrowed', 'erupt', 'tired'],
+    pinchwell: ['shoot', 'hop', 'tired'],
+    hootshade: ['hover', 'swoop', 'perch', 'tired'],
+    frostfang: ['charge', 'stunned'],
+    stormbeak: ['hover', 'swoop', 'perch', 'tired'],
+    magmaw: ['charge', 'stunned', 'shoot', 'leap', 'hop'],
+  };
+
+  for (const [kind, states] of Object.entries(EXPECT)) {
+    it(`${kind}: wakes, runs its moves, and is beaten by stomps in its rest windows`, () => {
+      const lv = arena(kind);
+      stand(lv, 12, 13);
+      const evs = steps(lv, 2).map((e) => e.type);
+      expect(evs).toContain('bossstart');
+      const b = lv.boss;
+      const seen = new Set();
+      const shots = new Set();
+      let hits = 0;
+      for (let i = 0; i < 60 * 90 && b.alive; i++) {
+        // Rishi waits safely at the side, invulnerable for the test
+        const p = lv.player;
+        p.invulnT = 10;
+        if (REST.includes(b.state) && b.stateT > 0.2 && !b.guarded) {
+          const e = dropOn(lv);
+          if (e.includes('bosshit') || e.includes('bossdefeat')) hits++;
+        } else {
+          stand(lv, b.cx < 25 * TILE ? 40 : 8, 13);
+          steps(lv, 1);
+        }
+        seen.add(b.state);
+        for (const q of lv.projectiles) if (!q.friendly) shots.add(q.kind);
+        expect(b.x).toBeGreaterThanOrEqual(lv.arena.x0 - 0.01);
+        expect(b.x + b.w).toBeLessThanOrEqual(lv.arena.x1 + 0.01);
+      }
+      for (const s of states) expect([...seen], `${kind} should ${s}`).toContain(s);
+      expect(b.alive).toBe(false);
+      expect(hits).toBe(b.maxHp);
+      if (b.cfg.shot || b.cfg.drop || b.cfg.rocks) expect(shots.size).toBeGreaterThan(0);
+      steps(lv, 300);
+      expect(lv.bossFight).toBe('won');
+    });
+  }
+
+  it('stomping a guarded boss (spikes out) hurts Rishi instead', () => {
+    const lv = arena('geodon');
+    stand(lv, 12, 13);
+    steps(lv, 2);
+    const b = lv.boss;
+    for (let i = 0; i < 600 && b.state !== 'walk'; i++) steps(lv, 1);
+    expect(b.guarded).toBe(true);
+    const hp = b.hp;
+    const evs = dropOn(lv);
+    expect(evs).toContain('hurt');
+    expect(evs).toContain('bossguard');
+    expect(b.hp).toBe(hp);
+    // sparks are blocked too
+    expect(b.sparkHit(0)).toBe('blocked');
+  });
+
+  it('the final boss has 5 hits and its own music', () => {
+    const lv = arena('magmaw');
+    expect(lv.boss.maxHp).toBe(5);
+    expect(lv.boss.cfg.music).toBe('fortress');
+  });
+});

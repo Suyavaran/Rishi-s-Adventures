@@ -53,6 +53,7 @@ export class TitleScene {
     this.controlsMenu = new MenuList([{ label: 'BACK', onSelect: () => this.setPage('main') }], { width: 80, rowH: 15, onBack: () => this.setPage('main') });
     game.touch.show(false);
     game.touch.showPause(false);
+    if (game.art.useTheme) game.art.useTheme('meadow');
     if (this.page === 'main') game.audio.playMusic('title');
     this.refreshSlots();
   }

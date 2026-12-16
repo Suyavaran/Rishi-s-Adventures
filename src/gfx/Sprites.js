@@ -1,4 +1,6 @@
 import { Painter, shade3, flipCanvas, hash2 } from './PixelArt.js';
+import { buildSprites4 } from './Sprites4.js';
+import { buildBossSprites } from './BossArt.js';
 
 /**
  * Original pixel-art sprites for enemies, items and scenery, painted in code.
@@ -772,7 +774,11 @@ function shockwave(frame) {
 
 export function buildSprites() {
   const pair = (c) => ({ left: c, right: flipCanvas(c) });
+  const s4 = buildSprites4();
+  const { projectile4, deco4, ...rest4 } = s4;
   return {
+    ...rest4,
+    ...buildBossSprites(),
     grumbug: [pair(grumbug(0)), pair(grumbug(1))],
     grumbugSquashed: pair(grumbugSquashed()),
     pricklet: [pair(pricklet(0)), pair(pricklet(1))],
@@ -796,6 +802,7 @@ export function buildSprites() {
       spark: [0, 1, 2, 3].map((f) => sparkShot(f)),
       acorn: [acorn(0), acorn(1)],
       wave: [shockwave(0), shockwave(1)],
+      ...projectile4,
     },
     thornhorn: Object.fromEntries(
       ['walk0', 'walk1', 'windup', 'charge0', 'charge1', 'stun', 'crouch', 'leap', 'hurt'].map((k) => [k, pair(thornhorn(k))]),
@@ -816,6 +823,7 @@ export function buildSprites() {
       tree: tree(),
       rock: rock(),
       mushrooms: mushrooms(),
+      ...deco4,
     },
     checkpoint: { off: checkpointSprite(false, 0), on: [checkpointSprite(true, 0), checkpointSprite(true, 1)] },
     goal: [goalGate(0), goalGate(1)],
