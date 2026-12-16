@@ -293,7 +293,11 @@ export class TitleScene {
         this.settingsMenu.handle(input, a, taps);
         break;
       case 'controls':
-        this.controlsMenu.handle(input, a, taps);
+        // an information page: a tap anywhere goes back (not only on BACK)
+        if (taps.length) {
+          a.play('menu');
+          this.setPage('main');
+        } else this.controlsMenu.handle(input, a, taps);
         break;
       default:
         break;
@@ -432,12 +436,13 @@ export class TitleScene {
     const w = Math.min(W - 12, 420);
     const mw = Math.max(120, Math.min(210, w - 164));
     const mh = Math.round((mw * 390) / 844);
-    const legendH = 87;
+    const legendH = 99;
     const top = Math.max(mh, legendH);
     const tips = [
       'REST YOUR THUMB BETWEEN RUN AND JUMP TO PRESS BOTH.',
       'GOLDEN CAPE: HOLD JUMP TO GLIDE, SPIN IN AIR TO FLAP UP.',
       'BUTTON SIZE AND SEE-THRU: SETTINGS.',
+      'TAP ANYWHERE TO GO BACK.',
     ].flatMap((t) => wrapText(t, w - 12));
     const h = Math.min(H - 6, 20 + top + 8 + tips.length * 9 + 26);
     const x = Math.round(W / 2 - w / 2);
@@ -491,6 +496,7 @@ export class TitleScene {
     disc(rx - 0.35 * u - 0.625 * u, bottom - 0.35 * u - 0.625 * u, 1.25 * u, '#ffd23f', 'J');
     disc(rx - 1.75 * u - 0.5 * u, bottom - 0.25 * u - 0.5 * u, u, '#7fd6ff', 'R');
     disc(rx - 1.05 * u - 0.475 * u, bottom - 1.55 * u - 0.475 * u, 0.95 * u, '#ff9c3f', 'S');
+    disc(rx - 2.3 * u - 0.45 * u, bottom - 1.5 * u - 0.45 * u, 0.9 * u, '#ff5a3c', 'F');
     const pb = 44 * k;
     box(rx - 8 * k - pb, sy + 6 * k, pb, pb, '');
     drawText(ctx, 'II', Math.round(rx - 8 * k - pb / 2), Math.round(sy + 6 * k + pb / 2 - 3), { align: 'center', color: '#ffffff' });
@@ -501,7 +507,8 @@ export class TitleScene {
       ['< >', '#ffffff', 'MOVE: LEFT HALF OF', 'SCREEN, SLIDE THUMB'],
       ['J', '#ffd23f', 'JUMP: HOLD = HIGHER'],
       ['S', '#ff9c3f', 'SPIN JUMP: BEATS', 'SPIKY ENEMIES'],
-      ['R', '#7fd6ff', 'RUN: HOLD TO RUN,', 'TAP = THROW SPARK'],
+      ['R', '#7fd6ff', 'RUN: HOLD TO RUN'],
+      ['F', '#ff5a3c', 'FIRE: THROW SPARK', '(WITH SPARK FLOWER)'],
       ['II', '#ffffff', 'PAUSE'],
     ];
     let ly = sy + 1;
@@ -528,7 +535,7 @@ export class TitleScene {
       ['JUMP', 'JUMP', 'SPACE/Z', 'A'],
       ['SPIN JUMP', 'SPIN', 'X', 'B'],
       ['RUN', 'RUN (HOLD)', 'SHIFT/C', 'X/Y'],
-      ['THROW SPARK', 'RUN (TAP)', 'SHIFT/C', 'X/Y'],
+      ['THROW SPARK', 'FIRE/TAP RUN', 'F, SHIFT/C', 'RB/RT, X/Y'],
       ['PAUSE', 'II BUTTON', 'ESC/ENTER', 'START'],
     ];
     const w = Math.min(W - 16, 330);
@@ -537,6 +544,7 @@ export class TitleScene {
       'SPIN JUMP DEFEATS SPIKY ENEMIES.',
       'GOLDEN CAPE: HOLD JUMP TO GLIDE,',
       'PRESS SPIN IN THE AIR TO FLAP UP.',
+      'ESC, ENTER OR A TAP GOES BACK.',
     ];
     const h = rows.length * 11 + tips.length * 9 + 52;
     const x = Math.round(W / 2 - w / 2);

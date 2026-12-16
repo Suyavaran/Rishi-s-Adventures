@@ -9,6 +9,10 @@
  *   resting between RUN and JUMP presses both (run-jumping with one thumb).
  * - pointercancel / lostpointercapture release buttons (iOS interruptions).
  */
+const RIGHT_BUTTONS = ['jump', 'spin', 'run'];
+const RIGHT_WITH_FIRE = ['jump', 'spin', 'run', 'fire'];
+const ALL_BUTTONS = ['left', 'right', 'jump', 'spin', 'run', 'fire'];
+
 export class TouchControls {
   constructor(root, input, pauseButton) {
     this.root = root;
@@ -19,6 +23,7 @@ export class TouchControls {
     this.visible = false;
     this.enabled = TouchControls.isTouchDevice();
     this.onPause = null;
+    this.fireShown = false; // the FIRE button is shown only with the spark power
     this.buttons = {};
     root.querySelectorAll('.tc-btn').forEach((b) => (this.buttons[b.dataset.action] = b));
   }
@@ -80,7 +85,7 @@ export class TouchControls {
     }
     let nearest = null;
     let nearestD = Infinity;
-    for (const a of ['jump', 'spin', 'run']) {
+    for (const a of this.fireShown ? RIGHT_WITH_FIRE : RIGHT_BUTTONS) {
       const rc = this.buttons[a].getBoundingClientRect();
       const cx = rc.left + rc.width / 2;
       const cy = rc.top + rc.height / 2;
@@ -99,7 +104,8 @@ export class TouchControls {
   refresh() {
     const now = new Set();
     for (const p of this.pointers.values()) for (const a of this.hitTest(p)) now.add(a);
-    for (const a of ['left', 'right', 'jump', 'spin', 'run']) {
+    for (const a of ALL_BUTTONS) {
+      if (!this.buttons[a]) continue;
       const on = now.has(a);
       this.input.setTouch(a, on);
       if (on !== this.active.has(a)) this.buttons[a].classList.toggle('active', on);
@@ -120,6 +126,15 @@ export class TouchControls {
     this.root.classList.toggle('hidden', !v);
     this.root.setAttribute('aria-hidden', String(!v));
     if (!v) this.releaseAll();
+  }
+
+  /** Show or hide the FIRE button (only while Rishi can throw sparks). */
+  setFire(on) {
+    on = !!on;
+    if (on === this.fireShown || !this.buttons.fire) return;
+    this.fireShown = on;
+    this.buttons.fire.classList.toggle('tc-off', !on);
+    this.refresh();
   }
 
   showPause(visible) {

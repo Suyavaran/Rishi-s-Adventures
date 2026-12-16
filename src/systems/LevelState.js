@@ -1030,6 +1030,7 @@ const NO_INPUT = Object.freeze({
   jumpPressed: false,
   spinPressed: false,
   runPressed: false,
+  firePressed: false,
 });
 
 export { NO_INPUT };

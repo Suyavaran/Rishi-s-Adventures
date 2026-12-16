@@ -18,7 +18,7 @@ const IDLE_WAVE_TIME = 1.2; // for this long
  *
  * Controls object (one fixed step):
  *   left, right, down, run, jump, spin   - held
- *   jumpPressed, spinPressed, runPressed - pressed this step
+ *   jumpPressed, spinPressed, runPressed, firePressed - pressed this step
  *
  * Power-ups (Phase 2):
  *   power  null | 'growth' | 'spark' | 'cape' - a "form" that also absorbs
@@ -156,8 +156,8 @@ export class Rishi {
       return;
     }
 
-    // ---- spark projectile (RUN button press, like a throw) ----
-    if (c.runPressed && this.power === 'spark' && this.fireCooldown === 0) {
+    // ---- spark projectile (FIRE, or a tap of RUN, like a throw) ----
+    if ((c.runPressed || c.firePressed) && this.power === 'spark' && this.fireCooldown === 0) {
       this.fireCooldown = P.sparkCooldown;
       events && events.push('fire');
     }

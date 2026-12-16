@@ -88,6 +88,20 @@
   border-color: #ff9c3f;
 }
 
+/* FIRE: only shown while Rishi has the spark flower (TouchControls.setFire) */
+.tc-fire {
+  right: calc(var(--tc-unit) * 2.3 + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--tc-unit) * 1.5 + env(safe-area-inset-bottom, 0px));
+  width: calc(var(--tc-unit) * 0.9);
+  height: calc(var(--tc-unit) * 0.9);
+  border-color: #ff5a3c;
+  background: rgba(120, 30, 20, 0.6);
+  font-size: calc(12px * var(--tc-scale));
+}
+.tc-fire.tc-off {
+  display: none;
+}
+
 #pause-button {
   position: fixed;
   z-index: 11;

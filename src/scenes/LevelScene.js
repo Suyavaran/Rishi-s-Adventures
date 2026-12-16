@@ -53,6 +53,7 @@ export class LevelScene {
   }
 
   exit() {
+    this.g.touch.setFire(false);
     this.g.touch.show(false);
     this.g.touch.showPause(false);
     this.g.audio.setRoom('none');
@@ -233,6 +234,7 @@ export class LevelScene {
     lv.assist = !!(this.g.settings && this.g.settings.assist); // can change from the pause menu
     lv.step(dt, input.consumeStep());
     this.handleEvents(lv.drainEvents());
+    this.g.touch.setFire(lv.player.power === 'spark' && !lv.player.dead);
     const room = this.roomSound();
     if (room !== this.g.audio.roomName) this.g.audio.setRoom(room);
     if (!lv.warp) this.updateRoom(false);

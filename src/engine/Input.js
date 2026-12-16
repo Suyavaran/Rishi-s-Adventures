@@ -9,7 +9,7 @@
  * Menus use pressed(action), latched per rendered frame (endFrame clears).
  */
 
-export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'spin', 'run', 'pause', 'confirm', 'back'];
+export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'spin', 'run', 'fire', 'pause', 'confirm', 'back'];
 
 const KEYMAP = {
   ArrowLeft: ['left'],
@@ -29,6 +29,8 @@ const KEYMAP = {
   ShiftRight: ['run'],
   KeyC: ['run'],
   KeyJ: ['run'],
+  KeyF: ['fire'],
+  KeyV: ['fire'],
   Enter: ['confirm', 'pause'],
   Escape: ['pause', 'back'],
   KeyP: ['pause'],
@@ -41,6 +43,8 @@ const PAD_BUTTONS = {
   1: ['spin', 'back'], // B / Circle
   2: ['run'], // X / Square
   3: ['run'], // Y / Triangle
+  5: ['fire'], // right shoulder (RB / R1)
+  7: ['fire'], // right trigger (RT / R2)
   9: ['pause'], // Start / Options
   8: ['back'], // Select
   12: ['up'],
@@ -73,6 +77,7 @@ export class Input {
       jumpPressed: false,
       spinPressed: false,
       runPressed: false,
+      firePressed: false,
     };
   }
 
@@ -216,9 +221,11 @@ export class Input {
     c.jumpPressed = this.stepLatch.has('jump');
     c.spinPressed = this.stepLatch.has('spin');
     c.runPressed = this.stepLatch.has('run'); // throws a spark with the spark power
+    c.firePressed = this.stepLatch.has('fire'); // the dedicated FIRE button does the same
     this.stepLatch.delete('jump');
     this.stepLatch.delete('spin');
     this.stepLatch.delete('run');
+    this.stepLatch.delete('fire');
     return c;
   }
 

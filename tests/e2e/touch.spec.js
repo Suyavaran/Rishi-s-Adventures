@@ -61,6 +61,42 @@ test.describe('touch controls', () => {
     await expect(page.locator('.tc-btn.active')).toHaveCount(0);
   });
 
+  test('FIRE button: hidden without the spark flower, throws a spark with it', async ({ page }) => {
+    const errors = await openGame(page);
+    await startNewGame(page);
+    const fire = page.locator('.tc-btn[data-action="fire"]');
+    await expect(fire).toBeHidden();
+    await page.evaluate(() => window.__RISHI__.givePower('spark'));
+    await expect(fire).toBeVisible();
+    // it sits clear of the other buttons, so a press is FIRE alone
+    const boxes = await page.evaluate(() =>
+      ['fire', 'run', 'spin', 'jump'].map((a) => {
+        const r = document.querySelector(`.tc-btn[data-action="${a}"]`).getBoundingClientRect();
+        return { a, x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+      }),
+    );
+    for (const b of boxes.slice(1)) expect(Math.hypot(b.x - boxes[0].x, b.y - boxes[0].y)).toBeGreaterThan(b.r + boxes[0].r);
+    await pointer(page, 'pointerdown', 4, 'fire');
+    await page.waitForFunction(() => window.__RISHI__.level.sparks > 0, null, { timeout: 2_000 });
+    expect(await page.evaluate(() => window.__RISHI__.game.input.isDown('run'))).toBe(false);
+    await pointer(page, 'pointerup', 4, 'fire');
+    // losing the power hides the button again
+    await page.evaluate(() => (window.__RISHI__.game.scene.level.player.power = null));
+    await expect(fire).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test('CONTROLS page: a tap anywhere goes back to the menu', async ({ page }) => {
+    await openGame(page);
+    await page.locator('#game').tap(); // leave the splash
+    await page.waitForTimeout(200);
+    await page.keyboard.press('ArrowUp'); // CONTROLS (last item; the list wraps)
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__RISHI__.controlsPage === 'touch');
+    await page.locator('#game').tap({ position: { x: 30, y: 30 } }); // far from the BACK row
+    await page.waitForFunction(() => window.__RISHI__.game.scene.page === 'main', null, { timeout: 2_000 });
+  });
+
   test('pause button pauses the game', async ({ page }) => {
     await openGame(page);
     await startNewGame(page);

@@ -71,7 +71,7 @@ npm run dev
 | Jump (hold for higher) | JUMP | Space / Z / K | A |
 | Spin jump | SPIN | X / L | B |
 | Run | RUN (hold) | Shift / C / J | X / Y |
-| Throw a spark (spark flower) | RUN (tap) | Shift / C / J | X / Y |
+| Throw a spark (spark flower) | FIRE (appears while Rishi has the spark flower), or tap RUN | F / V, or tap Shift / C / J | RB / RT, or tap X / Y |
 | Cape: glide / flap | Hold JUMP while falling / SPIN in the air | same | same |
 | Swim (in water) | Tap JUMP for each stroke up; move left/right | same | same |
 | Climb a vine | Jump into it holding JUMP, keep holding JUMP to climb up | Up / W, or hold JUMP; Down / S climbs down | D-pad up/down, or hold A |
@@ -79,7 +79,8 @@ npm run dev
 | Pause | Pause button (top right) | Enter / Esc / P | Start |
 
 The touch controls are multitouch, so you can hold RUN and a direction while
-pressing JUMP. They sit inside the iPhone safe areas. You can change their
+pressing JUMP. The FIRE button appears above RUN only while Rishi has the
+spark flower. They sit inside the iPhone safe areas. You can change their
 size and see-through level, and turn on "always run", in **Settings**. In
 portrait orientation, the game asks you to rotate the phone.
 
