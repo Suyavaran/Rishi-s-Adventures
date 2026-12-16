@@ -4,6 +4,7 @@ import { Input } from './engine/Input.js';
 import { AudioEngine } from './engine/Audio.js';
 import { AssetLoader } from './engine/AssetLoader.js';
 import { Game } from './engine/Game.js';
+import { QualityMonitor } from './engine/Quality.js';
 import { SaveSystem } from './systems/SaveSystem.js';
 import { RishiSprite } from './systems/AnimationSystem.js';
 import { TouchControls } from './ui/TouchControls.js';
@@ -115,11 +116,19 @@ async function boot() {
   game.offlineStatus = '';
   game.settings = await saves.loadSettings();
 
+  game.quality = new QualityMonitor(game.settings.effects);
   game.applySettings = () => {
     const s = game.settings;
     audio.setVolumes(s.musicVolume, s.sfxVolume);
     touch.applySettings(s);
     input.alwaysRun = s.alwaysRun;
+    game.quality.setMode(s.effects);
+  };
+  // SHOW FPS: frame rate and render time, top centre (for checks on a device)
+  game.overlay = (ctx) => {
+    if (!game.settings.showFps) return;
+    const text = `${Math.round(game.fps)} FPS ${game.renderMs.toFixed(1)}MS${game.quality.low ? ' FX LOW' : ''}`;
+    drawText(ctx, text, renderer.w / 2, Math.max(20, renderer.safe.top + 20), { align: 'center', color: game.fps < 50 ? '#ff9c3f' : '#c8ffb0', outline: '#1a1030' });
   };
   let settingsTimer = null;
   game.saveSettingsSoon = () => {

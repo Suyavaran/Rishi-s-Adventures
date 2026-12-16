@@ -18,7 +18,14 @@ const POWER_NAMES = {
   speed: 'ZOOM SHOES!',
 };
 
+const IRIS_TIME = 0.45;
+
 export class LevelScene {
+  /** The level opens with its own iris instead of the plain fade. */
+  get ownTransition() {
+    return true;
+  }
+
   enter(game, params) {
     this.g = game;
     this.levelId = params.levelId;
@@ -62,6 +69,7 @@ export class LevelScene {
     this.shakeT = 0;
     this.shakeMag = 0;
     this.banner = null;
+    this.irisT = 0;
     this.g.audio.playMusic(this.levelMusic);
     this.updateControlsVisibility();
   }
@@ -90,6 +98,7 @@ export class LevelScene {
   }
 
   shake(mag, time) {
+    if (this.g.settings && this.g.settings.screenShake === false) return;
     this.shakeMag = Math.max(this.shakeMag, mag);
     this.shakeT = Math.max(this.shakeT, time);
   }
@@ -141,9 +150,19 @@ export class LevelScene {
     this.begin(this.level.activeCheckpoint);
   }
 
+  /** Start the level again from the very beginning (the checkpoint is dropped). */
+  restartLevel() {
+    if (this.g.profile && this.g.profile.checkpoint && this.g.profile.checkpoint.levelId === this.levelId) {
+      this.g.profile.checkpoint = null;
+      this.g.saveProfile();
+    }
+    this.begin(null);
+  }
+
   // -------------------------------------------------------------- update
   frame(dt) {
     this.realTime += dt;
+    if (this.irisT < IRIS_TIME) this.irisT += dt;
     const input = this.g.input;
     if (this.mode === 'paused') {
       this.pauseMenu.handle(input, input.takeTaps());
@@ -501,16 +520,38 @@ export class LevelScene {
       cam.x += Math.round((Math.random() * 2 - 1) * m);
       cam.y += Math.round((Math.random() * 2 - 1) * m);
     } else this.shakeMag = 0;
-    this.renderer.render(ctx, view, this.level, cam, a, { realTime: this.realTime });
+    this.renderer.render(ctx, view, this.level, cam, a, { realTime: this.realTime, calm: !!(this.g.settings && this.g.settings.reduceFlashing) });
     this.particles.render(ctx, cam.x, cam.y, this.g.art);
     const reserve = this.g.touch.enabled ? 30 : 0;
     this.hud.render(ctx, view, this.level, view.safe, reserve);
 
+    if (this.irisT < IRIS_TIME) this.renderIris(ctx, view, cam);
     if (this.banner && this.mode === 'play') this.renderBanner(ctx, view);
     if (this.mode === 'intro') this.renderIntro(ctx, view);
     else if (this.mode === 'paused') this.pauseMenu.render(ctx, view);
     else if (this.mode === 'clear') this.renderClear(ctx, view);
     else if (this.mode === 'gameover') this.renderGameOver(ctx, view);
+  }
+
+  /** A circle opening around Rishi (level start and after losing a life). */
+  renderIris(ctx, view, cam) {
+    const p = this.level.player;
+    const cx = Math.round(p.cx - cam.x);
+    const cy = Math.round(p.y + p.h / 2 - cam.y);
+    const k = Math.min(1, this.irisT / IRIS_TIME);
+    const far = Math.hypot(Math.max(cx, view.w - cx), Math.max(cy, view.h - cy));
+    const r = Math.floor((k * k * far) / 4) * 4; // grows in 4px steps
+    ctx.fillStyle = '#000000';
+    for (let y = 0; y < view.h; y++) {
+      const dy = y - cy;
+      if (Math.abs(dy) >= r) {
+        ctx.fillRect(0, y, view.w, 1);
+        continue;
+      }
+      const half = Math.floor(Math.sqrt(r * r - dy * dy));
+      if (cx - half > 0) ctx.fillRect(0, y, cx - half, 1);
+      if (cx + half < view.w) ctx.fillRect(cx + half, y, view.w - cx - half, 1);
+    }
   }
 
   renderIntro(ctx, view) {

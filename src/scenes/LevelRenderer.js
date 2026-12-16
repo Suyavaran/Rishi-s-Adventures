@@ -347,10 +347,12 @@ export class LevelRenderer {
     }
   }
 
-  drawRishi(ctx, level, camX, camY, alpha, realTime) {
+  drawRishi(ctx, level, camX, camY, alpha, realTime, calm = false) {
     const p = level.player;
     const art = this.art;
-    const blink = p.invulnT > 0 && !p.dead && Math.floor(p.invulnT * 15) % 2 === 0;
+    // after a hit Rishi blinks; with FLASHING: LESS he is see-through instead
+    const hurtGhost = p.invulnT > 0 && !p.dead;
+    const blink = hurtGhost && !calm && Math.floor(p.invulnT * 15) % 2 === 0;
     const px = Math.round(lerp(p.prevX, p.x, alpha) + p.w / 2 - camX);
     const py = Math.round(lerp(p.prevY, p.y, alpha) + p.h - camY);
     const { frame, flip } = p.animationFrame();
@@ -372,6 +374,7 @@ export class LevelRenderer {
     let a = 1;
     const w = level.warp;
     if (w) a = w.phase === 'in' ? Math.max(0, 1 - w.t / 0.45) : Math.min(1, w.t / 0.35);
+    if (calm && hurtGhost) a *= 0.55;
     if (a <= 0) return;
     if (a < 1) ctx.globalAlpha = a;
 
@@ -386,7 +389,7 @@ export class LevelRenderer {
       ctx.drawImage(img, cx, py - 28);
     }
     let glow = null;
-    if (p.starT > 0) glow = STAR_COLOURS[Math.floor(realTime * 16) % STAR_COLOURS.length];
+    if (p.starT > 0) glow = STAR_COLOURS[Math.floor(realTime * (calm ? 3 : 16)) % STAR_COLOURS.length];
     else if (p.power === 'growth') glow = '#7dff7a';
     else if (p.power === 'spark') glow = Math.floor(realTime * 6) % 2 ? '#ff9c3f' : '#ff7a3a';
     else if (p.power === 'cape') glow = '#ffd84a';
@@ -616,7 +619,7 @@ export class LevelRenderer {
     }
 
     // ---- Rishi
-    this.drawRishi(ctx, level, camX, camY, alpha, opts.realTime || 0);
+    this.drawRishi(ctx, level, camX, camY, alpha, opts.realTime || 0, !!opts.calm);
     this.drawWater(ctx, view, level, camX, camY);
     this.drawAmbience(ctx, view, camX, camY, opts.realTime || 0, level);
 

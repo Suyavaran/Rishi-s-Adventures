@@ -28,8 +28,16 @@ export function defaultSettings() {
     controlSize: 1,
     controlOpacity: 0.6,
     alwaysRun: false,
+    // Phase 5 options
+    assist: false, // falls into pits or lava cost a heart, not a life
+    screenShake: true,
+    reduceFlashing: false,
+    effects: 'auto', // 'auto' | 'full' | 'low'
+    showFps: false,
   };
 }
+
+export const EFFECTS_LEVELS = ['auto', 'full', 'low'];
 
 export function newProfile(slot, now = new Date()) {
   const iso = now.toISOString();
@@ -136,6 +144,11 @@ export function validateSettings(raw) {
   s.controlSize = num(raw.controlSize, 0.7, 1.5, s.controlSize);
   s.controlOpacity = num(raw.controlOpacity, 0.2, 1, s.controlOpacity);
   s.alwaysRun = !!raw.alwaysRun;
+  s.assist = raw.assist === true;
+  s.screenShake = raw.screenShake !== false;
+  s.reduceFlashing = raw.reduceFlashing === true;
+  s.effects = EFFECTS_LEVELS.includes(raw.effects) ? raw.effects : 'auto';
+  s.showFps = raw.showFps === true;
   return s;
 }
 

@@ -347,7 +347,7 @@ export class TitleScene {
         break;
       case 'main': {
         const m = this.main;
-        const h = m.items.length * m.rowH + 8;
+        const h = m.visibleRows * m.rowH + 8;
         panel(ctx, lx - m.width / 2 - 4, menuTop, m.width + 8, h, 'rgba(20,24,72,0.85)');
         m.render(ctx, lx - m.width / 2, menuTop + 4);
         break;
@@ -392,7 +392,7 @@ export class TitleScene {
     const H = view.h;
     const lines = text ? wrapText(text, menu.width + 120) : [];
     const w = Math.max(menu.width, ...lines.map((l) => l.length * 6)) + 24;
-    const h = menu.items.length * menu.rowH + (title ? 30 : 12) + lines.length * 10 + (lines.length ? 6 : 0);
+    const h = menu.visibleRows * menu.rowH + menu.hintSpace + (title ? 30 : 12) + lines.length * 10 + (lines.length ? 6 : 0);
     const x = Math.round(W / 2 - w / 2);
     const y = Math.round(Math.max(4, H / 2 - h / 2));
     ctx.fillStyle = 'rgba(10,8,30,0.5)';

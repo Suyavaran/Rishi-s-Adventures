@@ -1,20 +1,23 @@
-import { WORLDS, isLevelBuilt } from '../systems/LevelManager.js';
+import { WORLDS, isLevelBuilt, getLevel } from '../systems/LevelManager.js';
+import { BOSS_KINDS } from '../entities/Boss.js';
+import { LevelRenderer } from '../scenes/LevelRenderer.js';
+import { TILE } from '../engine/constants.js';
 import { isUnlocked, isWorldCleared, worldProgress } from '../systems/Progress.js';
 import { drawText } from '../gfx/Font.js';
 import { panel } from './Menu.js';
 import { formatTime } from './HUD.js';
 
-/** World map colours per theme: three sky bands, ground and its stripes. */
-const MAP_COLORS = {
-  meadow: { sky: ['#5aa8ff', '#84c6ff', '#b8e4ff'], ground: ['#5cc66a', '#3e9e56'] },
-  cave: { sky: ['#140d34', '#20164c', '#2c2064'], ground: ['#5a4a8a', '#7a62b8'] },
-  desert: { sky: ['#f0a050', '#f8c070', '#ffe0a0'], ground: ['#e8b060', '#c88a40'] },
-  ocean: { sky: ['#4aa8f0', '#7ac8ff', '#b0e4ff'], ground: ['#2a7ac8', '#f0d8a0'] },
-  forest: { sky: ['#1e3a3a', '#2a5048', '#3a6858'], ground: ['#3a8a4a', '#2a6a38'] },
-  snow: { sky: ['#8ab0e0', '#b0ccf0', '#d8e8ff'], ground: ['#eef6ff', '#b8d0f0'] },
-  sky: { sky: ['#4a98f0', '#7ab8ff', '#b8dcff'], ground: ['#ffffff', '#d0e8ff'] },
-  castle: { sky: ['#1a0a18', '#3a1420', '#6a2420'], ground: ['#5a5060', '#ff6a1c'] },
-};
+/** Coins in a level: coin tiles in its layout (what the level counts). */
+function levelCoinTotal(id) {
+  const d = getLevel(id);
+  if (!d) return 0;
+  let n = 0;
+  for (const row of d.rows) for (const ch of row) if (ch === 'o') n++;
+  return n;
+}
+
+/** Height of each node above the ground line: the path climbs to the boss. */
+const NODE_RISE = [0, 10, 4, 18];
 
 /**
  * World map / level select. One page per world; four level nodes joined by
@@ -39,10 +42,22 @@ export class WorldMapScene {
       this.celebrate = { from: params.celebrate, to: params.celebrate + 1, t: 3.2 };
     }
     this.rects = [];
-    game.audio.playMusic('title');
+    this.renderer = this.renderer || new LevelRenderer(game.art);
+    this.walkX = null; // Rishi's position along the path (he walks to the chosen node)
+    this.walkT = 0;
+    game.audio.playMusic('map');
     game.touch.show(false);
     game.touch.showPause(false);
-    if (game.art.useTheme) game.art.useTheme('meadow');
+    this.applyTheme();
+  }
+
+  exit() {
+    if (this.g.art.useTheme) this.g.art.useTheme('meadow');
+  }
+
+  /** Each world's page shows that world's own scenery and ground. */
+  applyTheme() {
+    if (this.g.art.useTheme) this.g.art.useTheme(WORLDS[this.world - 1].theme);
   }
 
   get levelId() {
@@ -62,6 +77,8 @@ export class WorldMapScene {
     if (nw < 1 || nw > 8) return;
     this.world = nw;
     this.index = 0;
+    this.walkX = null;
+    this.applyTheme();
     this.g.audio.play('menu');
   }
 
@@ -125,17 +142,21 @@ export class WorldMapScene {
     const world = WORLDS[this.world - 1];
     const open = this.worldUnlocked(this.world);
     this.rects = [];
-    // backdrop
-    const theme = MAP_COLORS[world.theme] || MAP_COLORS.meadow;
-    const pal = open ? theme.sky : ['#3a3f5a', '#4a5070', '#5a6080'];
-    pal.forEach((c, i) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(0, Math.floor((i * H) / 3), W, Math.ceil(H / 3) + 1);
-    });
-    ctx.fillStyle = open ? theme.ground[0] : '#4a5a5a';
-    ctx.fillRect(0, H * 0.55, W, H * 0.45);
-    ctx.fillStyle = open ? theme.ground[1] : '#3a4848';
-    for (let x = 0; x < W; x += 24) ctx.fillRect(x + ((x / 24) % 2) * 6, H * 0.55, 12, 3);
+    // backdrop: the world's own parallax scenery, drifting slowly
+    const groundY = Math.round(H * 0.62);
+    this.renderer.drawBackground(ctx, view, this.t * 10, 0, groundY + 30, this.t);
+    const ts = this.g.art.tiles;
+    for (let x = 0; x < W; x += TILE) {
+      const v = (x / TILE) & 3;
+      const [sx, sy] = ts.ground(2 | 4 | 8, v);
+      ctx.drawImage(ts.canvas, sx, sy, TILE, TILE, x, groundY, TILE, TILE);
+      const [bx, by] = ts.ground(15, v);
+      for (let y = groundY + TILE; y < H; y += TILE) ctx.drawImage(ts.canvas, bx, by, TILE, TILE, x, y, TILE, TILE);
+    }
+    if (!open) {
+      ctx.fillStyle = 'rgba(16,12,40,0.6)';
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // header
     const top = Math.max(6, safe.top + 4);
@@ -176,57 +197,102 @@ export class WorldMapScene {
       this.rects.push({ kind: 'next', x: W - 48, y: 0, w: 48, h: 40 });
     }
 
-    // path + nodes
-    const y = Math.round(H * 0.55);
+    // path + nodes: a dotted trail arching from node to node, up to the boss
     const x0 = Math.round(W * 0.16);
     const x1 = Math.round(W * 0.84);
     const step = (x1 - x0) / 3;
-    ctx.fillStyle = open ? '#f0d8a0' : '#8a8a8a';
-    for (let x = x0; x < x1; x += 6) ctx.fillRect(x, y - 1, 3, 3);
+    const nodeX = (i) => Math.round(x0 + i * step);
+    const nodeY = (i) => groundY - 6 - NODE_RISE[i];
+    for (let i = 0; i < 3; i++) {
+      const done = !!this.g.profile.completedLevels[`${this.world}-${i + 1}`];
+      ctx.fillStyle = !open ? '#8a8a8a' : done ? '#ffe14a' : '#f0d8a0';
+      const n = Math.floor(step / 7);
+      for (let k = 1; k < n; k++) {
+        const f = k / n;
+        const px = nodeX(i) + f * step;
+        const py = nodeY(i) + (nodeY(i + 1) - nodeY(i)) * f - Math.sin(f * Math.PI) * 10;
+        ctx.fillStyle = '#1a1030';
+        ctx.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
+        ctx.fillStyle = !open ? '#8a8a8a' : done ? '#ffe14a' : '#f0d8a0';
+        ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 2, 2);
+      }
+    }
     for (let i = 0; i < 4; i++) {
       const id = `${this.world}-${i + 1}`;
-      const nx = Math.round(x0 + i * step);
+      const nx = nodeX(i);
+      const y = nodeY(i);
       const done = !!this.g.profile.completedLevels[id];
       const unlocked = isUnlocked(this.g.profile, id);
       const built = isLevelBuilt(id);
-      const col = done ? '#ffd23f' : unlocked && built ? '#4aa8ff' : unlocked ? '#9ab0d0' : '#6a6a7a';
+      // a little earth mound under each node so raised nodes don't float
       ctx.fillStyle = '#1a1030';
-      ctx.fillRect(nx - 9, y - 7, 18, 14);
-      ctx.fillRect(nx - 7, y - 9, 14, 18);
+      ctx.fillRect(nx - 5, y + 6, 10, groundY - y - 5);
+      ctx.fillStyle = '#7a5a3a';
+      ctx.fillRect(nx - 4, y + 6, 8, groundY - y - 6);
+      const col = done ? '#ffd23f' : unlocked && built ? '#4aa8ff' : unlocked ? '#9ab0d0' : '#6a6a7a';
+      const sel = i === this.index;
+      const pulse = sel && Math.floor(this.t * 4) % 2 ? 1 : 0;
+      ctx.fillStyle = sel ? '#ffffff' : '#1a1030';
+      ctx.fillRect(nx - 9 - pulse, y - 7, 18 + pulse * 2, 14);
+      ctx.fillRect(nx - 7, y - 9 - pulse, 14, 18 + pulse * 2);
       ctx.fillStyle = col;
       ctx.fillRect(nx - 8, y - 6, 16, 12);
       ctx.fillRect(nx - 6, y - 8, 12, 16);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
       ctx.fillRect(nx - 5, y - 6, 4, 2);
       drawText(ctx, done ? '*' : unlocked ? String(i + 1) : '#', nx, y - 3, { align: 'center', color: '#1a1030' });
-      if (i === 3) drawText(ctx, 'BOSS', nx, y + 12, { align: 'center', color: '#ffffff', outline: '#1a1030' });
+      if (i === 3) {
+        // the boss's flag on its castle mound
+        ctx.fillStyle = '#1a1030';
+        ctx.fillRect(nx + 10, y - 22, 1, 22);
+        ctx.fillStyle = done ? '#7dff7a' : '#ff4a4a';
+        const wave = Math.floor(this.t * 5) % 2;
+        ctx.fillRect(nx + 11, y - 22, 7, 4 + wave);
+        ctx.fillRect(nx + 11, y - 18 + wave, 4, 1);
+      }
       this.rects.push({ kind: 'node', i, x: nx - 18, y: y - 50, w: 36, h: 70 });
     }
-    // Rishi on the selected node
-    const sx = Math.round(x0 + this.index * step);
-    const bob = Math.floor(this.t * 3) % 2;
-    this.g.art.rishi.draw(ctx, 'idle', false, sx, y - 7 - bob);
+    // Rishi walks along the path to the chosen node
+    const target = nodeX(this.index);
+    if (this.walkX === null) this.walkX = target;
+    const before = this.walkX;
+    const dtR = 1 / 60;
+    if (Math.abs(target - this.walkX) > 1) this.walkX += Math.sign(target - this.walkX) * Math.min(Math.abs(target - this.walkX), 150 * dtR);
+    else this.walkX = target;
+    const walking = this.walkX !== before;
+    this.walkT = walking ? this.walkT + dtR : 0;
+    const fi = Math.min(2.999, Math.max(0, (this.walkX - x0) / step));
+    const seg = Math.floor(fi);
+    const f = fi - seg;
+    const ry = seg >= 3 ? nodeY(3) : nodeY(seg) + (nodeY(seg + 1) - nodeY(seg)) * f - Math.sin(f * Math.PI) * 10;
+    const frame = walking ? ['run1', 'run2', 'run3', 'run2'][Math.floor(this.walkT * 10) % 4] : 'idle';
+    const bob = walking ? 0 : Math.floor(this.t * 3) % 2;
+    this.g.art.rishi.draw(ctx, frame, walking && target < before, Math.round(this.walkX), Math.round(ry) - 7 - bob);
 
-    // info panel
+    // info panel: the level's name, best time and coins
     const id = this.levelId;
     const pw = Math.min(W - 20, 300);
-    const ph = 44;
+    const ph = 40;
     const px = Math.round(W / 2 - pw / 2);
-    const py = Math.min(H - ph - Math.max(6, safe.bottom + 4), Math.round(H * 0.72));
+    const py = H - ph - Math.max(6, safe.bottom + 4);
     panel(ctx, px, py, pw, ph);
     const unlocked = isUnlocked(this.g.profile, id);
     const built = isLevelBuilt(id);
-    let title = `LEVEL ${id}`;
+    const data = built ? getLevel(id) : null;
+    const title = data ? `${id}  ${data.name.toUpperCase()}` : `LEVEL ${id}`;
     let line2 = '';
-    if (!unlocked) line2 = 'LOCKED';
+    let line3 = '';
+    if (!unlocked) line2 = 'LOCKED - CLEAR THE LEVEL BEFORE IT';
     else if (!built) line2 = 'COMING SOON - BEING BUILT!';
     else {
       const rec = this.g.profile.completedLevels[id];
-      line2 = rec ? `BEST ${formatTime(rec.bestTime)}   COINS ${rec.bestCoins}` : 'NOT CLEARED YET';
-      title += unlocked && built ? '  - TAP TO PLAY' : '';
+      line2 = rec ? `BEST ${formatTime(rec.bestTime)}   COINS ${rec.bestCoins}/${levelCoinTotal(id)}` : 'NOT CLEARED YET';
+      const boss = data.entities.find((e) => e.type === 'boss');
+      line3 = boss && BOSS_KINDS[boss.kind] ? `BOSS: ${BOSS_KINDS[boss.kind].name}` : this.g.touch.enabled ? 'TAP TO PLAY' : 'PRESS JUMP TO PLAY';
     }
-    drawText(ctx, title, px + pw / 2, py + 9, { align: 'center', color: '#ffe14a' });
-    drawText(ctx, line2, px + pw / 2, py + 22, { align: 'center', color: '#ffffff' });
+    drawText(ctx, title, px + pw / 2, py + 6, { align: 'center', color: '#ffe14a' });
+    drawText(ctx, line2, px + pw / 2, py + 17, { align: 'center', color: '#ffffff' });
+    if (line3) drawText(ctx, line3, px + pw / 2, py + 28, { align: 'center', color: line3.startsWith('BOSS') ? '#ff9c9c' : '#bfe6ff' });
     this.rects.push({ kind: 'play', x: px, y: py, w: pw, h: ph });
     drawText(ctx, 'BACK', Math.max(8, safe.left + 6), H - Math.max(12, safe.bottom + 10), { color: '#ffffff', outline: '#1a1030' });
     this.rects.push({ kind: 'back', x: 0, y: H - 30, w: 60, h: 30 });

@@ -16,6 +16,9 @@ export class MenuList {
     this.rowH = opts.rowH || 14 * this.scale;
     this.width = opts.width || 160;
     this.onBack = opts.onBack || null;
+    // long lists scroll: only `maxRows` rows are shown, around the selection
+    this.maxRows = opts.maxRows || 0;
+    this.top = 0;
     this.rects = [];
     this.t = 0;
     this.skipDisabled(1);
@@ -89,13 +92,33 @@ export class MenuList {
     }
   }
 
+  /** Extra height under the list for the selected row's hint, if any row has one. */
+  get hintSpace() {
+    return this.items.some((it) => it.hint) ? 15 : 0;
+  }
+
+  /** Rows on screen (all of them unless the list scrolls). */
+  get visibleRows() {
+    return this.maxRows && this.items.length > this.maxRows ? this.maxRows : this.items.length;
+  }
+
   render(ctx, x, y, opts = {}) {
     this.t += 1 / 60;
     const s = this.scale;
     const w = this.width;
     this.rects = [];
+    const rows = this.visibleRows;
+    if (rows < this.items.length) {
+      if (this.index < this.top) this.top = this.index;
+      if (this.index >= this.top + rows) this.top = this.index - rows + 1;
+      this.top = Math.max(0, Math.min(this.items.length - rows, this.top));
+      const bob = Math.floor(this.t * 3) % 2;
+      if (this.top > 0) arrow(ctx, x + w / 2, y - 5 - bob, -1);
+      if (this.top + rows < this.items.length) arrow(ctx, x + w / 2, y + rows * this.rowH + 1 + bob, 1);
+    } else this.top = 0;
     this.items.forEach((it, i) => {
-      const ry = y + i * this.rowH;
+      if (i < this.top || i >= this.top + rows) return;
+      const ry = y + (i - this.top) * this.rowH;
       const sel = i === this.index;
       const dis = this.isDisabled(i);
       this.rects.push({ i, x, y: ry, w, h: this.rowH });
@@ -125,7 +148,25 @@ export class MenuList {
         drawText(ctx, '>', ax, ty, { scale: s, color: '#1a1030' });
       }
     });
-    return this.items.length * this.rowH;
+    const cur = this.items[this.index];
+    if (cur && cur.hint) drawText(ctx, cur.hint, x + w / 2, y + rows * this.rowH + 8, { align: 'center', color: '#bfe6ff' });
+    return rows * this.rowH + this.hintSpace;
+  }
+}
+
+/** Small pixel triangle pointing up (dir -1) or down (dir 1): "more rows". */
+function arrow(ctx, cx, y, dir) {
+  cx = Math.round(cx);
+  y = Math.round(y);
+  for (let i = 0; i < 4; i++) {
+    const half = dir < 0 ? i : 3 - i;
+    ctx.fillStyle = '#1a1030';
+    ctx.fillRect(cx - half - 1, y + i, half * 2 + 3, 1);
+  }
+  for (let i = 0; i < 3; i++) {
+    const half = dir < 0 ? i : 2 - i;
+    ctx.fillStyle = '#ffe14a';
+    ctx.fillRect(cx - half, y + i + (dir < 0 ? 1 : 0), half * 2 + 1, 1);
   }
 }
 
