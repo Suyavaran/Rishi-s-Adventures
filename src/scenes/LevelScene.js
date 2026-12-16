@@ -2,6 +2,8 @@ import { LevelState } from '../systems/LevelState.js';
 import { getLevel, worldOf, isLevelBuilt, parseLevelId, WORLDS } from '../systems/LevelManager.js';
 import { recordCheckpoint, completeLevel, gameOver, syncStats, startLevel } from '../systems/Progress.js';
 import { Camera } from '../engine/Camera.js';
+import { TILE } from '../engine/constants.js';
+import { T } from '../engine/Tiles.js';
 import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { LevelRenderer } from './LevelRenderer.js';
 import { HUD, formatTime } from '../ui/HUD.js';
@@ -19,6 +21,10 @@ const POWER_NAMES = {
 };
 
 const IRIS_TIME = 0.45;
+/** Dust kicked up by Rishi's feet, per world. */
+const DUST_COLORS = { meadow: '#f4efe4', cave: '#b8a8d8', desert: '#f0d090', ocean: '#f0e0b0', forest: '#c8b890', snow: '#ffffff', sky: '#ffffff', castle: '#a89890' };
+/** Brief freeze on a solid hit (seconds), so stomps feel weighty. */
+const HIT_STOP = { stomp: 0.05, spinkill: 0.05, kick: 0.03, bosshit: 0.12, bossdefeat: 0.2 };
 
 export class LevelScene {
   /** The level opens with its own iris instead of the plain fade. */
@@ -78,6 +84,13 @@ export class LevelScene {
     this.room = null;
     this.updateRoom(true);
     this.particles.clear();
+    this.particles.dustColor = DUST_COLORS[this.level.data.theme || 'meadow'] || DUST_COLORS.meadow;
+    this.hitStop = 0;
+    this.fxT = 0;
+    // lava surfaces, for the sparks that rise from them
+    this.lavaTops = [];
+    const map = this.level.map;
+    for (let ty = 1; ty < map.height; ty++) for (let tx = 0; tx < map.width; tx++) if (map.get(tx, ty) === T.LAVA && map.get(tx, ty - 1) !== T.LAVA) this.lavaTops.push(tx, ty);
     this.mode = 'intro';
     this.modeT = 0;
     this.shakeT = 0;
@@ -209,6 +222,12 @@ export class LevelScene {
       this.particles.update(dt);
       return;
     }
+    // hit-stop: the world holds still for a moment after a solid hit
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      input.clearStepLatch();
+      return;
+    }
     const lv = this.level;
     this.g.profile.playTime += dt;
     lv.step(dt, input.consumeStep());
@@ -224,12 +243,38 @@ export class LevelScene {
       this.camera.prevX = this.camera.x;
       this.camera.prevY = this.camera.y;
     }
+    this.ambientEffects(dt);
     this.particles.update(dt);
     if (this.shakeT > 0) this.shakeT -= dt;
     if (this.banner && (this.banner.t -= dt) <= 0) this.banner = null;
 
     if (lv.status === 'dead') this.onDead();
     else if (lv.status === 'finished') this.onFinished();
+  }
+
+  /** Bubbles while swimming, a star trail, sand puffs, sparks off lava. */
+  ambientEffects(dt) {
+    const fx = this.particles;
+    const p = this.level.player;
+    fx.low = this.g.quality ? this.g.quality.low : false;
+    this.fxT += dt;
+    const tick = (every) => Math.floor(this.fxT / every) !== Math.floor((this.fxT - dt) / every);
+    if (p.dead) return;
+    if (p.swimming && tick(0.45)) fx.bubble(p.cx + p.facing * 4, p.y + 6);
+    if (p.starT > 0 && tick(0.06)) fx.sparkle(p.cx + (Math.random() - 0.5) * 12, p.y + Math.random() * p.h, 1);
+    if (p.inSand && Math.abs(p.vx) > 10 && tick(0.12)) fx.dust(p.cx, p.bottom, Math.sign(p.vx));
+    if (this.lavaTops.length && tick(0.08)) {
+      const x0 = this.camera.x - 16;
+      const x1 = this.camera.x + this.camera.w + 16;
+      // try a few random lava surfaces; spark from one that is on screen
+      for (let k = 0; k < 4; k++) {
+        const i = Math.floor(Math.random() * (this.lavaTops.length / 2)) * 2;
+        const x = this.lavaTops[i] * TILE + Math.random() * TILE;
+        if (x < x0 || x > x1) continue;
+        fx.ember(x, this.lavaTops[i + 1] * TILE + 2);
+        break;
+      }
+    }
   }
 
   handleEvents(events) {
@@ -240,6 +285,7 @@ export class LevelScene {
     for (const e of events) {
       // sounds come from where they happen: left or right of the screen centre
       a.setPan(typeof e.x === 'number' ? Math.max(-1, Math.min(1, (e.x - mid) / half)) * 0.8 : 0);
+      if (HIT_STOP[e.type]) this.hitStop = Math.max(this.hitStop, HIT_STOP[e.type]);
       switch (e.type) {
         case 'skid':
         case 'bonk':
@@ -252,7 +298,7 @@ export class LevelScene {
           break;
         case 'splash':
           a.play('splash');
-          fx.debris(e.x, e.y - 20);
+          fx.splash(e.x, e.y - 8);
           break;
         case 'swim':
         case 'climb':
@@ -271,9 +317,14 @@ export class LevelScene {
           this.shake(2, 0.25);
           break;
         case 'lavaburn':
+          a.play(e.type);
+          fx.poof(e.x, e.y);
+          for (let i = 0; i < 12; i++) fx.ember(e.x + (Math.random() - 0.5) * 16, e.y + 8);
+          break;
         case 'sandsink':
           a.play(e.type);
           fx.poof(e.x, e.y);
+          for (let i = 0; i < 4; i++) fx.dust(e.x + (i - 1.5) * 4, e.y + 10, i < 2 ? -1 : 1);
           break;
         case 'bossshoot':
         case 'bossdig':
@@ -293,7 +344,7 @@ export class LevelScene {
           fx.sparkle(e.x, e.y - 16, 4);
           break;
         case 'land':
-          fx.landing(e.x, e.y);
+          fx.landing(e.x, e.y, this.level.player.lastFallSpeed > 380);
           a.play('land');
           break;
         case 'dust':
@@ -340,6 +391,7 @@ export class LevelScene {
         case 'powerup':
           a.play('powerup');
           fx.sparkle(e.x, e.y, 8);
+          fx.ring(e.x, e.y, e.kind === 'star' ? '#ffffff' : '#ffe14a');
           if (POWER_NAMES[e.kind]) fx.text(e.x, e.y - 12, POWER_NAMES[e.kind], '#ffe14a');
           if (e.kind === 'star') a.playMusic('star');
           break;
@@ -383,6 +435,7 @@ export class LevelScene {
           break;
         case 'secret':
           a.play('secret');
+          fx.ring(e.x, e.y, '#c8b6ff');
           fx.text(e.x, e.y - 10, 'SECRET!', '#c8b6ff');
           break;
         case 'warp':
@@ -396,11 +449,13 @@ export class LevelScene {
           break;
         case '1up':
           a.play('1up');
+          fx.ring(e.x, e.y, '#7dff7a');
           fx.text(e.x, e.y - 8, '1UP!', '#7dff7a');
           break;
         case 'checkpoint':
           a.play('checkpoint');
           fx.sparkle(e.x, e.y, 10);
+          fx.confetti(e.x, e.y - 16);
           fx.text(e.x, e.y - 10, 'CHECKPOINT!', '#ffe14a');
           recordCheckpoint(this.g.profile, this.levelId, e.id, this.stats);
           this.g.profile.abilities.powerup = e.power || null;
@@ -546,14 +601,14 @@ export class LevelScene {
       this.camera.prevX = this.camera.x;
       this.camera.prevY = this.camera.y;
     }
-    const a = this.mode === 'play' ? alpha : 1;
+    const a = this.mode === 'play' && !(this.hitStop > 0) ? alpha : 1;
     const cam = this.camera.renderPos(a);
     if (this.shakeT > 0 && this.mode === 'play') {
       const m = Math.ceil(this.shakeMag * Math.min(1, this.shakeT * 4));
       cam.x += Math.round((Math.random() * 2 - 1) * m);
       cam.y += Math.round((Math.random() * 2 - 1) * m);
     } else this.shakeMag = 0;
-    this.renderer.render(ctx, view, this.level, cam, a, { realTime: this.realTime, calm: !!(this.g.settings && this.g.settings.reduceFlashing) });
+    this.renderer.render(ctx, view, this.level, cam, a, { realTime: this.realTime, calm: !!(this.g.settings && this.g.settings.reduceFlashing), low: !!(this.g.quality && this.g.quality.low) });
     this.particles.render(ctx, cam.x, cam.y, this.g.art);
     const reserve = this.g.touch.enabled ? 30 : 0;
     this.hud.render(ctx, view, this.level, view.safe, reserve);

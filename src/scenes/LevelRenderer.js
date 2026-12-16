@@ -121,7 +121,8 @@ export class LevelRenderer {
     if (bg.snowfall || wind) {
       ctx.fillStyle = '#ffffff';
       const drift = wind ? wind * 2.2 : -12;
-      for (let i = 0; i < (wind ? 70 : 40); i++) {
+      const flakes = (wind ? 70 : 40) >> (this.low ? 1 : 0);
+      for (let i = 0; i < flakes; i++) {
         const sp = 18 + (i % 5) * 7;
         const x = Math.round((((i * 61.7 + time * drift - camX * 0.6) % view.w) + view.w) % view.w);
         const y = Math.round((((i * 37.3 + time * sp - camY * 0.6) % view.h) + view.h) % view.h);
@@ -129,7 +130,7 @@ export class LevelRenderer {
       }
     }
     if (bg.embers) {
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < (this.low ? 15 : 30); i++) {
         const x = Math.round((((i * 71.3 + Math.sin(time + i) * 8 - camX * 0.5) % view.w) + view.w) % view.w);
         const y = Math.round((((i * 43.1 - time * (14 + (i % 4) * 6)) % view.h) + view.h) % view.h);
         ctx.fillStyle = i % 3 ? '#ff8a3a' : '#ffd84a';
@@ -173,7 +174,12 @@ export class LevelRenderer {
         const depth = Math.min(10, ty - top);
         const fill = WATER_FILLS[depth];
         ctx.fillStyle = fill;
-        if (surface) {
+        if (surface && this.low) {
+          // low effects: a flat surface line instead of the moving waves
+          ctx.fillRect(x, y + 2, TILE, TILE - 2);
+          ctx.fillStyle = 'rgba(200,240,255,0.7)';
+          ctx.fillRect(x, y + 2, TILE, 1);
+        } else if (surface) {
           for (let i = 0; i < TILE; i += 2) {
             const w = Math.round(2 + Math.sin((tx * TILE + i) * 0.35 + t * 3) * 1.5);
             ctx.fillRect(x + i, y + w, 2, TILE - w);
@@ -407,6 +413,7 @@ export class LevelRenderer {
 
   render(ctx, view, level, cam, alpha, opts = {}) {
     this.time = level.time;
+    this.low = !!opts.low;
     const map = level.map;
     const camX = cam.x;
     const camY = cam.y;
