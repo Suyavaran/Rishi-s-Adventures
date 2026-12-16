@@ -140,6 +140,10 @@ def level_2():
     E(type='enemy', kind='buzzwing', x=128, y=6)
     E(type='goal', x=140, y=9)
     E(type='deco', kind='cloudpuff', x=145, y=9)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='buzzwing', x=48, y=30)
+    E(type='enemy', kind='buzzwing', x=68, y=20)
+    E(type='enemy', kind='boingo', x=108, y=9)
     L.save(meta(2, 'Skyward Climb'), default_out('7-2.json'))
 
 

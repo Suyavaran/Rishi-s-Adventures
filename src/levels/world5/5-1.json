@@ -48,6 +48,11 @@
     {"type": "checkpoint", "id": "late", "x": 158, "y": 16},
     {"type": "enemy", "kind": "moundmole", "x": 190, "y": 16},
     {"type": "goal", "x": 212, "y": 16},
-    {"type": "deco", "kind": "glowshroom", "x": 216, "y": 16}
+    {"type": "deco", "kind": "glowshroom", "x": 216, "y": 16},
+    {"type": "enemy", "kind": "nutling", "x": 110, "y": 16},
+    {"type": "enemy", "kind": "buzzwing", "x": 172, "y": 12},
+    {"type": "enemy", "kind": "pricklet", "x": 200, "y": 16},
+    {"type": "enemy", "kind": "grumbug", "x": 40, "y": 16},
+    {"type": "enemy", "kind": "boingo", "x": 206, "y": 16}
   ]
 }

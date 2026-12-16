@@ -96,6 +96,10 @@ def level_1():
     E(type='goal', x=204, y=15)
     E(type='deco', kind='palm', x=210, y=15)
 
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='nutling', x=94, y=15)
+    E(type='enemy', kind='buzzwing', x=112, y=8)
+    E(type='enemy', kind='grumbug', x=196, y=15)
     L.save(meta(1, 'Dune Sea'), default_out('3-1.json'))
 
 
@@ -247,6 +251,10 @@ def level_3():
     E(type='goal', x=232, y=25)
     E(type='deco', kind='palm', x=238, y=25)
 
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='grumbug', x=24, y=25)
+    E(type='enemy', kind='pricklet', x=122, y=17)
+    E(type='enemy', kind='buzzwing', x=226, y=20)
     L.save(meta(3, 'Pyramid Peaks'), default_out('3-3.json'))
 
 

@@ -74,6 +74,9 @@
     {"type": "platform", "path": "h", "x": 114, "y": 10, "w": 3, "range": 5, "period": 3.2},
     {"type": "enemy", "kind": "buzzwing", "x": 128, "y": 6},
     {"type": "goal", "x": 140, "y": 9},
-    {"type": "deco", "kind": "cloudpuff", "x": 145, "y": 9}
+    {"type": "deco", "kind": "cloudpuff", "x": 145, "y": 9},
+    {"type": "enemy", "kind": "buzzwing", "x": 48, "y": 30},
+    {"type": "enemy", "kind": "buzzwing", "x": 68, "y": 20},
+    {"type": "enemy", "kind": "boingo", "x": 108, "y": 9}
   ]
 }

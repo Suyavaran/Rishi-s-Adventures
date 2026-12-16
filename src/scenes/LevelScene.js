@@ -230,6 +230,7 @@ export class LevelScene {
     }
     const lv = this.level;
     this.g.profile.playTime += dt;
+    lv.assist = !!(this.g.settings && this.g.settings.assist); // can change from the pause menu
     lv.step(dt, input.consumeStep());
     this.handleEvents(lv.drainEvents());
     const room = this.roomSound();
@@ -460,6 +461,13 @@ export class LevelScene {
           recordCheckpoint(this.g.profile, this.levelId, e.id, this.stats);
           this.g.profile.abilities.powerup = e.power || null;
           this.g.saveProfile();
+          break;
+        case 'rescue':
+          // assist mode: back on firm ground for the price of a hit
+          a.play(e.result === 'powerdown' ? 'powerdown' : 'hurt');
+          this.camera.snapTo(this.level.player);
+          fx.ring(e.x, e.y + this.level.player.h / 2, '#9fe8ff');
+          fx.sparkle(e.x, e.y + this.level.player.h / 2, 6);
           break;
         case 'death':
           a.stopMusic();

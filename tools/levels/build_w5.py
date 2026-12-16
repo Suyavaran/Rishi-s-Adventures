@@ -108,6 +108,12 @@ def level_1():
     L.ground(200, W - 1, GT)
     E(type='goal', x=212, y=16)
     E(type='deco', kind='glowshroom', x=216, y=16)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='nutling', x=110, y=16)
+    E(type='enemy', kind='buzzwing', x=172, y=12)
+    E(type='enemy', kind='pricklet', x=200, y=16)
+    E(type='enemy', kind='grumbug', x=40, y=16)
+    E(type='enemy', kind='boingo', x=206, y=16)
     L.save(meta(1, 'Mossy Hollow'), default_out('5-1.json'))
 
 
@@ -240,6 +246,12 @@ def level_3():
     E(type='enemy', kind='boingo', x=224, y=16)
     E(type='goal', x=234, y=16)
     E(type='deco', kind='glowshroom', x=240, y=16)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='grumbug', x=58, y=16)
+    E(type='enemy', kind='pricklet', x=162, y=12)
+    E(type='enemy', kind='moundmole', x=194, y=16)
+    E(type='enemy', kind='buzzwing', x=60, y=12)
+    E(type='enemy', kind='nutling', x=228, y=16)
     L.save(meta(3, 'Glowshroom Glade'), default_out('5-3.json'))
 
 

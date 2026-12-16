@@ -68,6 +68,8 @@
     {"type": "enemy", "kind": "jellybell", "x": 172, "y": 16},
     {"type": "enemy", "kind": "jellybell", "x": 182, "y": 13},
     {"type": "deco", "kind": "seaweed", "x": 190, "y": 16},
-    {"type": "goal", "x": 202, "y": 7}
+    {"type": "goal", "x": 202, "y": 7},
+    {"type": "enemy", "kind": "jellybell", "x": 75, "y": 14},
+    {"type": "enemy", "kind": "finfish", "x": 85, "y": 22}
   ]
 }

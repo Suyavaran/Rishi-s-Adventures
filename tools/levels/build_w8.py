@@ -78,9 +78,10 @@ def level_1():
     L.coins([(125, 12), (126, 11), (127, 12)])
 
     # 130-170 flame-jet corridor and wisps
-    for i, x0 in enumerate(range(134, 162, 5)):
+    # (Phase 5 balancing: four jets, not six, in the first castle level)
+    for i, x0 in enumerate(range(134, 162, 7)):
         jet(L, x0, GT, length=4, on=1.0, off=1.4, phase=i * 0.45)
-    L.coins([(136, 14), (141, 14), (146, 14), (151, 14), (156, 14)])
+    L.coins([(138, 14), (145, 14), (152, 14), (159, 14), (162, 14)])
     E(type='enemy', kind='flamewisp', x=148, y=10)
     L.put(149, 8, 'B'); L.put(150, 8, 'H'); L.put(151, 8, 'B')
     E(type='checkpoint', id='late', x=166, y=15)

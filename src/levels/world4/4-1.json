@@ -61,6 +61,10 @@
     {"type": "enemy", "kind": "shellback", "x": 184, "y": 15},
     {"type": "enemy", "kind": "boingo", "x": 196, "y": 15},
     {"type": "goal", "x": 212, "y": 15},
-    {"type": "deco", "kind": "palm", "x": 218, "y": 15}
+    {"type": "deco", "kind": "palm", "x": 218, "y": 15},
+    {"type": "enemy", "kind": "finfish", "x": 48, "y": 19},
+    {"type": "enemy", "kind": "buzzwing", "x": 88, "y": 9},
+    {"type": "enemy", "kind": "jellybell", "x": 141, "y": 17},
+    {"type": "enemy", "kind": "shellback", "x": 181, "y": 15}
   ]
 }

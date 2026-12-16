@@ -91,6 +91,11 @@ def level_1():
     L.coins([(200, 13), (201, 12), (202, 12), (203, 13)])
     E(type='goal', x=212, y=15)
     E(type='deco', kind='palm', x=218, y=15)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='finfish', x=48, y=19)
+    E(type='enemy', kind='buzzwing', x=88, y=9)
+    E(type='enemy', kind='jellybell', x=141, y=17)
+    E(type='enemy', kind='shellback', x=181, y=15)
     L.save(meta(1, 'Coral Beach'), default_out('4-1.json'))
 
 
@@ -167,6 +172,9 @@ def level_2():
     L.ground(188, 195, 17)
     E(type='deco', kind='seaweed', x=190, y=16)
     E(type='goal', x=W - 8, y=7)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='jellybell', x=75, y=14)
+    E(type='enemy', kind='finfish', x=85, y=22)
     L.save(meta(2, 'Sunken Grotto', music='underwater', background='underwater'), default_out('4-2.json'))
 
 
@@ -244,6 +252,11 @@ def level_3():
     E(type='enemy', kind='shellback', x=214, y=12)
     E(type='goal', x=226, y=12)
     E(type='deco', kind='palm', x=232, y=12)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='jellybell', x=45, y=18)
+    E(type='enemy', kind='finfish', x=96, y=19)
+    E(type='enemy', kind='shellback', x=197, y=12)
+    E(type='enemy', kind='pricklet', x=219, y=12)
     L.save(meta(3, 'Current Cove'), default_out('4-3.json'))
 
 

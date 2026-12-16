@@ -13,6 +13,7 @@
     "test:e2e": "playwright test --trace off",
     "test:all": "npm run test && npm run build && npm run test:e2e",
     "validate:levels": "node tools/validate-levels.mjs",
+    "difficulty": "node tools/difficulty.mjs",
     "sprites": "python3 tools/extract_sprites.py",
     "icons": "python3 tools/make_icons.py"
   },

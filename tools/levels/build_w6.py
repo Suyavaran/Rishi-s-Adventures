@@ -87,6 +87,11 @@ def level_1():
     E(type='enemy', kind='pricklet', x=200, y=15)
     E(type='goal', x=214, y=15)
     E(type='deco', kind='pine', x=220, y=15)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='grumbug', x=34, y=15)
+    E(type='enemy', kind='boingo', x=204, y=15)
+    E(type='enemy', kind='pricklet', x=114, y=15)
+    E(type='enemy', kind='buzzwing', x=176, y=11)
     L.save(meta(1, 'Snowy Slopes'), default_out('6-1.json'))
 
 
@@ -214,6 +219,11 @@ def level_3():
     L.put(214, 12, 'B'); L.put(215, 12, 'H'); L.put(216, 12, 'B')
     E(type='goal', x=232, y=15)
     E(type='deco', kind='pine', x=238, y=15)
+    # Phase 5 balancing: extra pressure (see tools/difficulty.mjs)
+    E(type='enemy', kind='grumbug', x=94, y=15)
+    E(type='enemy', kind='pricklet', x=220, y=15)
+    E(type='enemy', kind='pricklet', x=70, y=15)
+    E(type='enemy', kind='boingo', x=212, y=15)
     L.save(meta(3, 'Frozen Caverns'), default_out('6-3.json'))
 
 

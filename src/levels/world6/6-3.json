@@ -55,6 +55,10 @@
     {"type": "enemy", "kind": "grumbug", "x": 200, "y": 15},
     {"type": "enemy", "kind": "grumbug", "x": 206, "y": 15},
     {"type": "goal", "x": 232, "y": 15},
-    {"type": "deco", "kind": "pine", "x": 238, "y": 15}
+    {"type": "deco", "kind": "pine", "x": 238, "y": 15},
+    {"type": "enemy", "kind": "grumbug", "x": 94, "y": 15},
+    {"type": "enemy", "kind": "pricklet", "x": 220, "y": 15},
+    {"type": "enemy", "kind": "pricklet", "x": 70, "y": 15},
+    {"type": "enemy", "kind": "boingo", "x": 212, "y": 15}
   ]
 }

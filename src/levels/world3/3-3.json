@@ -57,6 +57,9 @@
     {"type": "trap", "kind": "spinner", "x": 195, "y": 17, "length": 4, "speed": -1.4},
     {"type": "enemy", "kind": "nutling", "x": 212, "y": 25},
     {"type": "goal", "x": 232, "y": 25},
-    {"type": "deco", "kind": "palm", "x": 238, "y": 25}
+    {"type": "deco", "kind": "palm", "x": 238, "y": 25},
+    {"type": "enemy", "kind": "grumbug", "x": 24, "y": 25},
+    {"type": "enemy", "kind": "pricklet", "x": 122, "y": 17},
+    {"type": "enemy", "kind": "buzzwing", "x": 226, "y": 20}
   ]
 }

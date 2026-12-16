@@ -146,6 +146,10 @@ export class LevelState {
     this.player.portalLock = null;
     if (opts.hearts) this.player.hearts = Math.min(opts.hearts, this.player.maxHearts);
     if (POWER_FORMS.includes(opts.power)) this.player.power = opts.power;
+    // Assist mode: pits, lava and quicksand cost a heart instead of a life,
+    // and Rishi is put back on the last firm ground he stood on.
+    this.assist = !!opts.assist;
+    this.safeSpot = { x: this.player.x, y: this.player.y };
   }
 
   emit(type, x, y, extra) {
@@ -261,8 +265,9 @@ export class LevelState {
     this.checkGoal();
 
     if (p.y > this.map.pixelHeight + PLAYER_PHYSICS.deathFallMargin && this.status === 'playing') {
-      this.killPlayer(true);
+      this.hazardDeath(true);
     }
+    if (this.assist) this.noteSafeSpot();
   }
 
   checkTraps() {
@@ -419,7 +424,7 @@ export class LevelState {
         for (let tx = x0; tx <= x1; tx++) {
           if (map.get(tx, ty) === T.LAVA) {
             this.emit('lavaburn', p.cx, p.bottom);
-            this.killPlayer(false);
+            this.hazardDeath(false);
             return;
           }
         }
@@ -428,7 +433,7 @@ export class LevelState {
     // quicksand: sinking in over his head is fatal
     if (p.inSand && map.tileAtPx(p.cx, p.y + 3) === T.QUICKSAND) {
       this.emit('sandsink', p.cx, p.y);
-      this.killPlayer(false);
+      this.hazardDeath(false);
       return;
     }
     const tx0 = Math.floor(p.x / TILE);
@@ -635,6 +640,60 @@ export class LevelState {
     else if (r === 'powerdown') this.emit('powerdown', this.player.cx, this.player.y);
     else if (r === 'dead') this.startDeath(false);
     return r;
+  }
+
+  /**
+   * A pit, lava or quicksand. Normally fatal; in assist mode it costs one hit
+   * (a power form or a heart) and Rishi is put back on firm ground, unless
+   * that was his last heart.
+   */
+  hazardDeath(fell) {
+    const p = this.player;
+    if (!this.assist || this.status !== 'playing' || p.dead) {
+      this.killPlayer(fell);
+      return;
+    }
+    const star = p.starT;
+    p.starT = 0;
+    p.invulnT = 0;
+    const r = p.hurt();
+    if (r === 'dead') {
+      if (fell) p.vy = 0;
+      this.startDeath(fell);
+      return;
+    }
+    p.starT = star;
+    p.x = p.prevX = this.safeSpot.x;
+    p.y = p.prevY = this.safeSpot.y;
+    p.vx = p.vy = 0;
+    p.swimming = p.climbing = p.gliding = p.spinning = false;
+    p.inSand = false;
+    p.riding = null;
+    this.emit('rescue', p.cx, p.y, { result: r });
+  }
+
+  /**
+   * Remember where Rishi last stood on firm ground: not riding a platform,
+   * not in sand or water, with solid, unbreakable footing one tile either
+   * side and no hazard next to his feet.
+   */
+  noteSafeSpot() {
+    const p = this.player;
+    if (!p.onGround || p.riding || p.inSand || p.swimming || p.climbing || p.dead || this.status !== 'playing') return;
+    const map = this.map;
+    const footRow = Math.floor((p.y + p.h + 1) / TILE);
+    const tx0 = Math.floor(p.x / TILE) - 1;
+    const tx1 = Math.floor((p.x + p.w - 0.01) / TILE) + 1;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const d = map.def(tx, footRow);
+      if (!(d.solid || d.oneWay) || d.breakable) return;
+      const above = map.get(tx, footRow - 1);
+      if (above === T.LAVA || above === T.THORNS || above === T.QUICKSAND) return;
+      const under = map.get(tx, footRow);
+      if (under === T.THORNS || under === T.QUICKSAND || under === T.LAVA) return;
+    }
+    this.safeSpot.x = p.x;
+    this.safeSpot.y = p.y;
   }
 
   killPlayer(fell) {
