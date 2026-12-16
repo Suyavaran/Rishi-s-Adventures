@@ -1,0 +1,21 @@
+{
+ "made": "by the Phase 1 (5f391ca) save code",
+ "exported": "{\n  \"format\": \"rishis-adventure-save\",\n  \"formatVersion\": 1,\n  \"game\": \"Rishi's Adventure\",\n  \"exportedAt\": \"2026-12-16T03:56:56.049Z\",\n  \"profile\": {\n    \"version\": 1,\n    \"slot\": 1,\n    \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n    \"updatedAt\": \"2026-12-16T03:56:56.049Z\",\n    \"currentWorld\": 1,\n    \"currentLevel\": \"1-2\",\n    \"completedLevels\": {\n      \"1-1\": {\n        \"bestTime\": 83.4,\n        \"bestCoins\": 31,\n        \"clears\": 1\n      }\n    },\n    \"unlockedLevels\": [\n      \"1-1\",\n      \"1-2\"\n    ],\n    \"checkpoint\": {\n      \"levelId\": \"1-2\",\n      \"checkpointId\": \"mid\"\n    },\n    \"lives\": 6,\n    \"coins\": 37,\n    \"score\": 48210,\n    \"abilities\": {\n      \"maxHearts\": 3,\n      \"powerup\": null\n    },\n    \"playTime\": 0\n  },\n  \"settings\": {\n    \"musicVolume\": 0.4,\n    \"sfxVolume\": 0.8,\n    \"controlSize\": 1.15,\n    \"controlOpacity\": 0.6,\n    \"alwaysRun\": false\n  },\n  \"checksum\": \"c9aed969\"\n}",
+ "store": {
+  "slot1": {
+   "v": 1,
+   "sum": "c9aed969",
+   "json": "{\"version\":1,\"slot\":1,\"createdAt\":\"2026-12-01T10:00:00.000Z\",\"updatedAt\":\"2026-12-16T03:56:56.049Z\",\"currentWorld\":1,\"currentLevel\":\"1-2\",\"completedLevels\":{\"1-1\":{\"bestTime\":83.4,\"bestCoins\":31,\"clears\":1}},\"unlockedLevels\":[\"1-1\",\"1-2\"],\"checkpoint\":{\"levelId\":\"1-2\",\"checkpointId\":\"mid\"},\"lives\":6,\"coins\":37,\"score\":48210,\"abilities\":{\"maxHearts\":3,\"powerup\":null},\"playTime\":0}"
+  },
+  "meta": {
+   "v": 1,
+   "sum": "c80c4752",
+   "json": "{\"lastSlot\":1}"
+  },
+  "settings": {
+   "v": 1,
+   "sum": "28d9acbb",
+   "json": "{\"musicVolume\":0.4,\"sfxVolume\":0.8,\"controlSize\":1.15,\"controlOpacity\":0.6,\"alwaysRun\":false}"
+  }
+ }
+}

@@ -1,0 +1,107 @@
+/* On-screen touch controls. Sizes are driven by CSS variables set from
+   Settings (--tc-scale, --tc-opacity). All positions respect iPhone safe areas. */
+#touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  --tc-scale: 1;
+  --tc-opacity: 0.6;
+  --tc-unit: calc(64px * var(--tc-scale));
+}
+
+.tc-zone {
+  position: absolute;
+  bottom: 0;
+  height: calc(var(--tc-unit) * 2.6 + env(safe-area-inset-bottom, 0px));
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tc-left {
+  left: 0;
+  width: calc(var(--tc-unit) * 3.6 + env(safe-area-inset-left, 0px));
+}
+
+.tc-right {
+  right: 0;
+  width: calc(var(--tc-unit) * 4 + env(safe-area-inset-right, 0px));
+}
+
+.tc-btn {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--tc-unit);
+  height: var(--tc-unit);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font: 800 calc(13px * var(--tc-scale)) / 1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.5px;
+  opacity: var(--tc-opacity);
+  background: rgba(20, 24, 60, 0.55);
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  pointer-events: none; /* hit-testing is done by the zone in JS */
+  transition: transform 40ms linear, background 40ms linear;
+}
+
+.tc-btn.active {
+  transform: scale(0.92);
+  background: rgba(255, 210, 63, 0.8);
+  color: #1a1c3a;
+}
+
+.tc-dir {
+  bottom: calc(var(--tc-unit) * 0.45 + env(safe-area-inset-bottom, 0px));
+  width: calc(var(--tc-unit) * 1.35);
+  height: calc(var(--tc-unit) * 1.15);
+  border-radius: 22%;
+  font-size: calc(26px * var(--tc-scale));
+}
+.tc-dir[data-action='left'] {
+  left: calc(var(--tc-unit) * 0.3 + env(safe-area-inset-left, 0px));
+}
+.tc-dir[data-action='right'] {
+  left: calc(var(--tc-unit) * 1.85 + env(safe-area-inset-left, 0px));
+}
+
+.tc-jump {
+  right: calc(var(--tc-unit) * 0.35 + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--tc-unit) * 0.35 + env(safe-area-inset-bottom, 0px));
+  width: calc(var(--tc-unit) * 1.25);
+  height: calc(var(--tc-unit) * 1.25);
+  border-color: #ffd23f;
+}
+.tc-run {
+  right: calc(var(--tc-unit) * 1.75 + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--tc-unit) * 0.25 + env(safe-area-inset-bottom, 0px));
+  border-color: #7fd6ff;
+}
+.tc-spin {
+  right: calc(var(--tc-unit) * 1.05 + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--tc-unit) * 1.55 + env(safe-area-inset-bottom, 0px));
+  width: calc(var(--tc-unit) * 0.95);
+  height: calc(var(--tc-unit) * 0.95);
+  border-color: #ff9c3f;
+}
+
+#pause-button {
+  position: fixed;
+  z-index: 11;
+  top: calc(6px + env(safe-area-inset-top, 0px));
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(20, 24, 60, 0.5);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  opacity: max(var(--tc-opacity, 0.6), 0.5);
+  touch-action: none;
+  padding: 0;
+}

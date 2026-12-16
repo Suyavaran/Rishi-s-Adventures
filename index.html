@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rishi Adventure" />
+    <meta name="application-name" content="Rishi's Adventure" />
+    <meta name="theme-color" content="#2b6ccf" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="description" content="Rishi's Adventure - a 16-bit platform adventure." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+    <link rel="stylesheet" href="./styles/game.css" />
+    <link rel="stylesheet" href="./styles/controls.css" />
+    <title>Rishi's Adventure</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" width="480" height="234" aria-label="Rishi's Adventure game screen"></canvas>
+
+      <div id="touch-controls" class="hidden" aria-hidden="true">
+        <div class="tc-zone tc-left" data-zone="dpad">
+          <div class="tc-btn tc-dir" data-action="left"><span>&#9664;</span></div>
+          <div class="tc-btn tc-dir" data-action="right"><span>&#9654;</span></div>
+        </div>
+        <div class="tc-zone tc-right" data-zone="buttons">
+          <div class="tc-btn tc-run" data-action="run"><span>RUN</span></div>
+          <div class="tc-btn tc-spin" data-action="spin"><span>SPIN</span></div>
+          <div class="tc-btn tc-jump" data-action="jump"><span>JUMP</span></div>
+        </div>
+      </div>
+      <button id="pause-button" class="hidden" type="button" aria-label="Pause">&#10074;&#10074;</button>
+
+      <div id="rotate-overlay" role="alert">
+        <div class="rotate-icon"></div>
+        <p>Please turn your iPhone sideways<br />to play Rishi's Adventure</p>
+      </div>
+      <div id="safe-area-probe"></div>
+      <input id="import-file" type="file" accept="application/json,.json" hidden />
+      <noscript>Rishi's Adventure needs JavaScript enabled.</noscript>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
