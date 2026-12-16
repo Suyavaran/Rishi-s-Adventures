@@ -51,7 +51,7 @@ export class LevelScene {
       hearts: this.g.profile.abilities.maxHearts,
       power: this.g.profile.abilities.powerup,
     });
-    if (this.g.art.useTheme) this.g.art.useTheme(this.level.data.theme || 'meadow');
+    if (this.g.art.useTheme) this.g.art.useTheme(this.level.data.theme || 'meadow', this.level.data.background || null);
     this.renderer.setLevel(this.level);
     this.camera.setView(this.g.renderer.w, this.g.renderer.h);
     this.room = null;

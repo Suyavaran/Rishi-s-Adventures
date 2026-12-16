@@ -192,6 +192,43 @@ const BUILDERS = {
       layers: [L(rocks, 0.1, -110), L(crystals, 0.3, -66), L(pillars, 0.5, -40)],
     };
   },
+  /** Deep water: blue depths, shafts of light, kelp and coral silhouettes. */
+  underwater() {
+    const rays = (() => {
+      const p = new Painter(LAYER_W, 120);
+      for (let k = 0; k < 5; k++) {
+        const x0 = 20 + k * 90;
+        for (let y = 0; y < 120; y++) {
+          const w = 6 + y * 0.12;
+          for (let dx = 0; dx < w; dx++) if ((dx + y) % 3 !== 0) p.set(Math.round(x0 + y * 0.35 + dx), y, '#4a9ae0');
+        }
+      }
+      return p.toCanvas();
+    })();
+    const reef = silhouette(110, 60, [[14, 3, 0.4], [8, 6, 1.7]], '#123a78', '#1c4c90');
+    const kelp = row(
+      90,
+      9,
+      (p, cx, i) => {
+        const h = 40 + hash2(i, 7) * 40;
+        for (let y = 0; y < h; y++) {
+          const x = Math.round(cx + Math.sin(y * 0.18 + i) * 3);
+          p.set(x, 90 - y, '#1f6a5a');
+          p.set(x + 1, 90 - y, '#2a8a6a');
+          if (y % 9 === 4) p.ellipse(x + 3, 90 - y, 3, 1, '#2a8a6a');
+        }
+      },
+      '#0e2e60',
+    );
+    return {
+      skyBands: ['#2a78c8', '#246cbc', '#1f60ae', '#1a55a0', '#164a92', '#124084', '#0f3676', '#0c2c68'],
+      sun: null,
+      twinkle: false,
+      bubbles: true,
+      ground: '#0c2c68',
+      layers: [L(rays, 0.05, -150, 0.02), L(reef, 0.15, -70), L(kelp, 0.35, -40)],
+    };
+  },
   desert() {
     const far = silhouette(90, 50, [[10, 2, 0.3], [6, 5, 1.4]], '#f0c27a', '#ffe0a0', { cap: 3, capColor: '#ffe9b8' });
     const pyramids = row(

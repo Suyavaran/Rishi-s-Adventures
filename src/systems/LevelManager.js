@@ -15,6 +15,10 @@ import level_3_1 from '../levels/world3/3-1.json' with { type: 'json' };
 import level_3_2 from '../levels/world3/3-2.json' with { type: 'json' };
 import level_3_3 from '../levels/world3/3-3.json' with { type: 'json' };
 import level_3_4 from '../levels/world3/3-4.json' with { type: 'json' };
+import level_4_1 from '../levels/world4/4-1.json' with { type: 'json' };
+import level_4_2 from '../levels/world4/4-2.json' with { type: 'json' };
+import level_4_3 from '../levels/world4/4-3.json' with { type: 'json' };
+import level_4_4 from '../levels/world4/4-4.json' with { type: 'json' };
 
 /**
  * Level registry, world metadata, progression order and level validation.
@@ -49,11 +53,17 @@ export const LEVELS = {
   '3-2': level_3_2,
   '3-3': level_3_3,
   '3-4': level_3_4,
+  '4-1': level_4_1,
+  '4-2': level_4_2,
+  '4-3': level_4_3,
+  '4-4': level_4_4,
 };
 
 /** Things a level file may reference, used for "missing asset" validation. */
 export const KNOWN_THEMES = ['meadow', 'cave', 'desert', 'ocean', 'forest', 'snow', 'sky', 'castle'];
 export const KNOWN_MUSIC = ['title', 'meadow', 'ridge', 'grove', 'cave', 'desert', 'ocean', 'forest', 'snow', 'sky', 'castle', 'underwater', 'fortress'];
+/** Optional per-level backdrop (same tiles as the theme, another background). */
+export const KNOWN_BACKDROPS = [...KNOWN_THEMES, 'underwater'];
 export const DECO_KINDS = [
   'bush', 'bigbush', 'flowers', 'tulips', 'fence', 'tree', 'rock', 'mushrooms',
   // Phase 4
@@ -135,6 +145,7 @@ export function validateLevel(level) {
 
   if (level.theme && !KNOWN_THEMES.includes(level.theme)) err(`unknown theme "${level.theme}"`);
   if (level.music && !KNOWN_MUSIC.includes(level.music)) err(`unknown music "${level.music}"`);
+  if (level.background && !KNOWN_BACKDROPS.includes(level.background)) err(`unknown background "${level.background}"`);
 
   const ents = Array.isArray(level.entities) ? level.entities : [];
   if (!Array.isArray(level.entities)) err('missing entities array');

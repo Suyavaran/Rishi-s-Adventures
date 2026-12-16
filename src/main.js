@@ -86,18 +86,22 @@ async function boot() {
     skin: null,
     theme: 'meadow',
     _themes: {},
-    /** Switch tiles, background and enemy colours to a world's theme. */
-    useTheme(theme) {
-      if (this.theme === theme) return;
-      let t = this._themes[theme];
-      if (!t) {
-        t = theme === 'meadow' ? { tiles: this._themes.meadow0.tiles, background: this._themes.meadow0.background, skin: null } : { tiles: buildTileset(theme), background: buildThemeBackground(theme), skin: buildSkins(this.sprites, theme) };
-        this._themes[theme] = t;
+    /**
+     * Switch tiles, background and enemy colours to a world's theme. A level
+     * may ask for another backdrop (e.g. "underwater") with the same tiles.
+     */
+    useTheme(theme, backdrop = null) {
+      if (this.theme !== theme) {
+        let t = this._themes[theme];
+        if (!t) {
+          t = theme === 'meadow' ? { tiles: this._themes.meadow0.tiles, background: this._themes.meadow0.background, skin: null } : { tiles: buildTileset(theme), background: buildThemeBackground(theme), skin: buildSkins(this.sprites, theme) };
+          this._themes[theme] = t;
+        }
+        this.tiles = t.tiles;
+        this.skin = t.skin;
+        this.theme = theme;
       }
-      this.tiles = t.tiles;
-      this.background = t.background;
-      this.skin = t.skin;
-      this.theme = theme;
+      this.background = backdrop ? buildThemeBackground(backdrop) : this._themes[theme === 'meadow' && !this._themes.meadow ? 'meadow0' : theme].background;
     },
   };
   art._themes.meadow0 = { tiles: art.tiles, background: art.background };

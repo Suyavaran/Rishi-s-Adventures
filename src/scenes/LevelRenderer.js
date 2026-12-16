@@ -9,6 +9,9 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const STAR_COLOURS = ['#ff4a6a', '#ff9c3f', '#ffe14a', '#6cd24c', '#4aa8ff', '#a07aff'];
 
 /** Draws a LevelState: parallax background, terrain, entities. */
+/** Water tint by depth below the surface (0..10): deeper water is darker. */
+const WATER_FILLS = Array.from({ length: 11 }, (_, d) => `rgba(${30 - d * 2},${120 - d * 6},${225 - d * 6},${(0.34 + d * 0.035).toFixed(3)})`);
+
 export class LevelRenderer {
   constructor(art) {
     this.art = art;
@@ -69,6 +72,7 @@ export class LevelRenderer {
       ctx.fillRect(sunX - r(7), 16 + r(2), r(14), r(14));
     }
     if (bg.twinkle) this.drawTwinkles(ctx, view, camX, time);
+    if (bg.bubbles) this.drawBubbles(ctx, view, camX, time);
 
     let lowest = 0;
     for (const layer of bg.layers) {
@@ -84,6 +88,17 @@ export class LevelRenderer {
     if (lowest < view.h) {
       ctx.fillStyle = bg.ground || '#2c8c44';
       ctx.fillRect(0, lowest, view.w, view.h - lowest);
+    }
+  }
+
+  /** Little bubbles drifting up through the underwater backdrop. */
+  drawBubbles(ctx, view, camX, time) {
+    ctx.fillStyle = 'rgba(200,235,255,0.6)';
+    for (let i = 0; i < 24; i++) {
+      const x = Math.round((((i * 71.3 - camX * 0.2 + Math.sin(time * 1.5 + i) * 3) % view.w) + view.w) % view.w);
+      const y = Math.round(view.h - ((time * (14 + (i % 5) * 4) + i * 37) % (view.h + 10)));
+      const r = 1 + (i % 3 === 0 ? 1 : 0);
+      ctx.fillRect(x, y, r, r);
     }
   }
 
@@ -139,21 +154,30 @@ export class LevelRenderer {
     const ty0 = Math.max(0, Math.floor(camY / TILE));
     const ty1 = Math.min(map.height - 1, Math.floor((camY + view.h) / TILE));
     const t = this.time;
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      // depth below the nearest open-air surface above (through rock arches)
+      let top = ty0;
+      while (top > 0 && (map.waterAt(tx, top - 1) || map.isSolid(tx, top - 1))) top--;
+      for (let ty = ty0; ty <= ty1; ty++) {
         const v = map.waterAt(tx, ty);
-        if (!v || map.isSolid(tx, ty)) continue;
+        if (!v) {
+          if (!map.isSolid(tx, ty)) top = ty + 1;
+          continue;
+        }
+        if (map.isSolid(tx, ty)) continue;
         const x = tx * TILE - camX;
         const y = ty * TILE - camY;
         const surface = !map.waterAt(tx, ty - 1) && !map.isSolid(tx, ty - 1);
-        ctx.fillStyle = v > 1 ? 'rgba(40,140,230,0.38)' : 'rgba(30,110,220,0.34)';
+        const depth = Math.min(10, ty - top);
+        const fill = WATER_FILLS[depth];
+        ctx.fillStyle = fill;
         if (surface) {
           for (let i = 0; i < TILE; i += 2) {
             const w = Math.round(2 + Math.sin((tx * TILE + i) * 0.35 + t * 3) * 1.5);
             ctx.fillRect(x + i, y + w, 2, TILE - w);
             ctx.fillStyle = 'rgba(200,240,255,0.7)';
             ctx.fillRect(x + i, y + w, 2, 1);
-            ctx.fillStyle = v > 1 ? 'rgba(40,140,230,0.38)' : 'rgba(30,110,220,0.34)';
+            ctx.fillStyle = fill;
           }
         } else ctx.fillRect(x, y, TILE, TILE);
         // current streaks
