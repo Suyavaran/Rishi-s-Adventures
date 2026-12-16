@@ -19,6 +19,10 @@ import level_4_1 from '../levels/world4/4-1.json' with { type: 'json' };
 import level_4_2 from '../levels/world4/4-2.json' with { type: 'json' };
 import level_4_3 from '../levels/world4/4-3.json' with { type: 'json' };
 import level_4_4 from '../levels/world4/4-4.json' with { type: 'json' };
+import level_5_1 from '../levels/world5/5-1.json' with { type: 'json' };
+import level_5_2 from '../levels/world5/5-2.json' with { type: 'json' };
+import level_5_3 from '../levels/world5/5-3.json' with { type: 'json' };
+import level_5_4 from '../levels/world5/5-4.json' with { type: 'json' };
 
 /**
  * Level registry, world metadata, progression order and level validation.
@@ -57,6 +61,10 @@ export const LEVELS = {
   '4-2': level_4_2,
   '4-3': level_4_3,
   '4-4': level_4_4,
+  '5-1': level_5_1,
+  '5-2': level_5_2,
+  '5-3': level_5_3,
+  '5-4': level_5_4,
 };
 
 /** Things a level file may reference, used for "missing asset" validation. */
