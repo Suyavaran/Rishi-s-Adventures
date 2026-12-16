@@ -366,13 +366,24 @@ export class LevelRenderer {
     const { frame, flip } = p.animationFrame();
 
     // speed shoes: fading after-images
-    this.trail = this.trail || [];
+    // (a ring of 12 reused slots, oldest first)
+    if (!this.trail) {
+      this.trail = [];
+      for (let i = 0; i < 12; i++) this.trail.push({ x: 0, y: 0, frame: 'idle', flip: false });
+      this.trailN = 0;
+      this.trailHead = 0;
+    }
     if (p.speedT > 0 && Math.abs(p.vx) > 60 && !p.dead) {
-      this.trail.push({ x: px + camX, y: py + camY, frame, flip, t: realTime });
-      if (this.trail.length > 12) this.trail.shift();
-    } else this.trail.length = 0;
-    for (let i = 0; i < this.trail.length - 2; i += 4) {
-      const g = this.trail[i];
+      const slot = this.trail[this.trailHead];
+      slot.x = px + camX;
+      slot.y = py + camY;
+      slot.frame = frame;
+      slot.flip = flip;
+      this.trailHead = (this.trailHead + 1) % 12;
+      this.trailN = Math.min(12, this.trailN + 1);
+    } else this.trailN = 0;
+    for (let i = 0; i < this.trailN - 2; i += 4) {
+      const g = this.trail[(this.trailHead - this.trailN + i + 12) % 12];
       ctx.globalAlpha = 0.18 + i * 0.02;
       art.rishi.draw(ctx, g.frame, g.flip, Math.round(g.x - camX), Math.round(g.y - camY), { white: true });
     }
@@ -496,9 +507,8 @@ export class LevelRenderer {
           case T.COIN: {
             // a coin set into a secret wall is drawn in front of wall-coloured
             // ground (a hint), not over a hole showing the sky
-            const n = [map.get(tx - 1, ty), map.get(tx + 1, ty), map.get(tx, ty - 1)];
-            if (n.includes(T.FAKE_WALL)) {
-              const k = [idx - 1, idx + 1, idx - map.width].find((j) => map.data[j] === T.FAKE_WALL);
+            const k = map.get(tx - 1, ty) === T.FAKE_WALL ? idx - 1 : map.get(tx + 1, ty) === T.FAKE_WALL ? idx + 1 : map.get(tx, ty - 1) === T.FAKE_WALL ? idx - map.width : -1;
+            if (k >= 0) {
               const see = level.secretRegion && level.secretRegion[k] === level.activeSecret;
               const g = ts.ground(15, this.variants[idx]);
               if (see) ctx.globalAlpha = 0.4;
@@ -648,8 +658,9 @@ export class LevelRenderer {
     for (const s of level.signs) {
       const sxw = s.tx * TILE + TILE / 2;
       if (Math.abs(p.cx - sxw) > 40 || p.dead) continue;
-      const lines = wrapText(s.text, 120);
-      const w = Math.max(...lines.map((l) => l.length * 6)) + 10;
+      // wrapped once per sign, not every frame
+      const lines = s._lines || (s._lines = wrapText(s.text, 120));
+      const w = s._lineW || (s._lineW = Math.max(...lines.map((l) => l.length * 6)) + 10);
       const h = lines.length * 9 + 8;
       const bx = Math.round(Math.min(Math.max(sxw - w / 2 - camX, 4), view.w - w - 4));
       // sit above the sign AND above Rishi's head so it never hides him

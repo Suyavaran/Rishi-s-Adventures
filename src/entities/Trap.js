@@ -78,10 +78,13 @@ export class Trap {
 
   /** Spinner ball centres. */
   balls() {
-    const out = [];
+    // the same small arrays every call (read straight away, never kept)
+    const out = this._balls || (this._balls = Array.from({ length: this.length }, () => [0, 0]));
+    const c = Math.cos(this.angle);
+    const sn = Math.sin(this.angle);
     for (let i = 1; i <= this.length; i++) {
-      const r = i * 10;
-      out.push([this.px + Math.cos(this.angle) * r, this.py + Math.sin(this.angle) * r]);
+      out[i - 1][0] = this.px + c * i * 10;
+      out[i - 1][1] = this.py + sn * i * 10;
     }
     return out;
   }

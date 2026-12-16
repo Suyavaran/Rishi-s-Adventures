@@ -111,14 +111,38 @@ export function drawText(ctx, text, x, y, opts = {}) {
   else if (opts.align === 'right') x -= w;
   x = Math.round(x);
   y = Math.round(y);
-  if (opts.outline) {
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      blit(ctx, text, x + dx, y + dy, opts.outline, scale);
+  if ((opts.outline || opts.shadow) && text.length && typeof document !== 'undefined') {
+    // outlined / shadowed text takes up to 10 passes per letter: draw it
+    // once into a small canvas and reuse that while the text is unchanged
+    const key = `${text}|${color}|${opts.outline || ''}|${opts.shadow || ''}|${scale}`;
+    let c = TEXT_CACHE.get(key);
+    if (!c) {
+      if (TEXT_CACHE.size >= TEXT_CACHE_MAX) TEXT_CACHE.clear();
+      c = makeCanvas(w + 2 + scale, GLYPH_H * scale + 2 + scale);
+      const g = c.getContext('2d');
+      passes(g, text, 1, 1, color, opts.outline, opts.shadow, scale);
+      TEXT_CACHE.set(key, c);
     }
+    ctx.drawImage(c, x - 1, y - 1);
+    return w;
   }
-  if (opts.shadow) blit(ctx, text, x + scale, y + scale, opts.shadow, scale);
-  blit(ctx, text, x, y, color, scale);
+  passes(ctx, text, x, y, color, opts.outline, opts.shadow, scale);
   return w;
+}
+
+const TEXT_CACHE = new Map();
+const TEXT_CACHE_MAX = 400;
+const OUTLINE = [-1, 0, 1, 0, 0, -1, 0, 1, -1, -1, 1, -1, -1, 1, 1, 1];
+
+function passes(ctx, text, x, y, color, outline, shadow, scale) {
+  if (outline) for (let i = 0; i < OUTLINE.length; i += 2) blit(ctx, text, x + OUTLINE[i], y + OUTLINE[i + 1], outline, scale);
+  if (shadow) blit(ctx, text, x + scale, y + scale, shadow, scale);
+  blit(ctx, text, x, y, color, scale);
+}
+
+/** Number of cached text images (for tests). */
+export function textCacheSize() {
+  return TEXT_CACHE.size;
 }
 
 function blit(ctx, text, x, y, color, scale) {

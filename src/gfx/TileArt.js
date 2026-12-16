@@ -587,7 +587,9 @@ export function buildTileset(theme = 'meadow') {
   for (let k = 0; k < 4; k++) paintCloud(p, (4 + k) * TILE, r9, !!(k & 1), !!(k & 2));
   const canvas = p.toCanvas();
 
-  const at = (cx, cy) => [cx * TILE, cy * TILE];
+  // source cells are made once and shared (the renderer asks every frame)
+  const cells = [];
+  const at = (cx, cy) => cells[cy * 64 + cx] || (cells[cy * 64 + cx] = [cx * TILE, cy * TILE]);
   return {
     canvas,
     theme,

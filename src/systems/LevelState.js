@@ -165,6 +165,7 @@ export class LevelState {
   roomAt(x) {
     if (this.bossFight === 'active') return this.arena;
     for (const r of this.rooms) if (x >= r.x0 && x < r.x1) return r;
+    // a fresh object: LevelScene keeps the last one to notice room changes
     const main = { x0: 0, x1: this.map.pixelWidth, bg: null, id: 'main' };
     // the main area ends where the first room to the right begins
     for (const r of this.rooms) if (r.x0 > x && r.x0 < main.x1) main.x1 = r.x0;
@@ -430,21 +431,20 @@ export class LevelState {
       this.killPlayer(false);
       return;
     }
-    const thorn = (tx, ty) => map.get(tx, ty) === T.THORNS;
     const tx0 = Math.floor(p.x / TILE);
     const tx1 = Math.floor((p.x + p.w - 0.01) / TILE);
     const ty0 = Math.floor(p.y / TILE);
     const ty1 = Math.floor((p.y + p.h - 0.01) / TILE);
     const footRow = Math.floor((p.y + p.h + 1) / TILE);
     let below = false;
-    for (let tx = tx0; tx <= tx1; tx++) if (thorn(tx, footRow)) below = true;
+    for (let tx = tx0; tx <= tx1; tx++) if (this.isThorn(tx, footRow)) below = true;
     below = below && p.onGround;
     let side = 0;
     for (let ty = ty0; ty <= ty1; ty++) {
-      if (thorn(Math.floor((p.x - 1) / TILE), ty)) side = 1;
-      if (thorn(Math.floor((p.x + p.w + 1) / TILE), ty)) side = -1;
+      if (this.isThorn(Math.floor((p.x - 1) / TILE), ty)) side = 1;
+      if (this.isThorn(Math.floor((p.x + p.w + 1) / TILE), ty)) side = -1;
     }
-    const above = p.hitCeiling && p.ceilingTile && thorn(p.ceilingTile.tx, p.ceilingTile.ty);
+    const above = p.hitCeiling && p.ceilingTile && this.isThorn(p.ceilingTile.tx, p.ceilingTile.ty);
     if (!below && !side && !above) return;
     if (!p.invulnerable) this.hurtPlayer();
     if (p.dead) return;
@@ -455,6 +455,10 @@ export class LevelState {
     } else if (side) {
       p.vx = side * 120;
     }
+  }
+
+  isThorn(tx, ty) {
+    return this.map.get(tx, ty) === T.THORNS;
   }
 
   // ------------------------------------------------------------------ coins

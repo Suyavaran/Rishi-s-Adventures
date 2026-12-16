@@ -23,7 +23,8 @@ export class ParticleSystem {
 
   spawn(kind, x, y, vx = 0, vy = 0, life = 0.5, extra) {
     if (this.low && kind !== 'text' && kind !== 'coin' && (this.skip++ & 1)) return null;
-    for (const p of this.pool) {
+    for (let i = 0, pool = this.pool; i < pool.length; i++) {
+      const p = pool[i];
       if (p.alive) continue;
       p.alive = true;
       p.kind = kind;
@@ -118,7 +119,8 @@ export class ParticleSystem {
   }
 
   update(dt) {
-    for (const p of this.pool) {
+    for (let i = 0, pool = this.pool; i < pool.length; i++) {
+      const p = pool[i];
       if (!p.alive) continue;
       p.life -= dt;
       if (p.life <= 0) {
@@ -142,7 +144,8 @@ export class ParticleSystem {
   }
 
   render(ctx, camX, camY, art) {
-    for (const p of this.pool) {
+    for (let i = 0, pool = this.pool; i < pool.length; i++) {
+      const p = pool[i];
       if (!p.alive) continue;
       const x = Math.round(p.x - camX);
       const y = Math.round(p.y - camY);

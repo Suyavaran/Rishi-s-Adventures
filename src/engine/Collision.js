@@ -48,6 +48,11 @@ export function moveBody(body, map, dt, opts = {}) {
   return body;
 }
 
+/** Can a grounded body step up onto the solid tile in row `ty`? */
+function steppable(body, map, ty, ty1, bottom, stepUp) {
+  return stepUp > 0 && ty === ty1 && bottom - ty * TILE <= stepUp && !rectHitsSolid(map, body.x, ty * TILE - body.h, body.w, body.h);
+}
+
 /**
  * Horizontal sweep. `stepUp` > 0 lets a grounded body walk into a solid tile
  * whose top is at most that far above its feet (the Y pass then lifts it).
@@ -58,11 +63,10 @@ export function moveX(body, map, dx, stepUp = 0) {
   const ty0 = Math.floor(body.y / TILE);
   const ty1 = Math.floor((body.y + body.h - EPS) / TILE);
   const bottom = body.y + body.h;
-  const steppable = (ty) => stepUp > 0 && ty === ty1 && bottom - ty * TILE <= stepUp && !rectHitsSolid(map, body.x, ty * TILE - body.h, body.w, body.h);
   if (dx > 0) {
     const tx = Math.floor((body.x + body.w - EPS) / TILE);
     for (let ty = ty0; ty <= ty1; ty++) {
-      if (map.isSolid(tx, ty) && !steppable(ty)) {
+      if (map.isSolid(tx, ty) && !steppable(body, map, ty, ty1, bottom, stepUp)) {
         body.x = tx * TILE - body.w;
         body.vx = 0;
         body.hitWall = 1;
@@ -72,7 +76,7 @@ export function moveX(body, map, dx, stepUp = 0) {
   } else {
     const tx = Math.floor(body.x / TILE);
     for (let ty = ty0; ty <= ty1; ty++) {
-      if (map.isSolid(tx, ty) && !steppable(ty)) {
+      if (map.isSolid(tx, ty) && !steppable(body, map, ty, ty1, bottom, stepUp)) {
         body.x = (tx + 1) * TILE;
         body.vx = 0;
         body.hitWall = -1;
@@ -83,6 +87,8 @@ export function moveX(body, map, dx, stepUp = 0) {
 }
 
 /** Slope tile under the foot sensor, as {sy, grad} or null. */
+const SLOPE_HIT = { sy: 0, grad: 0 };
+
 function slopeUnderFeet(body, map, snap) {
   const fx = body.x + body.w / 2;
   const bottom = body.y + body.h;
@@ -90,17 +96,17 @@ function slopeUnderFeet(body, map, snap) {
   const rb = Math.floor((bottom - EPS) / TILE);
   // Row above (walking up into the next slope tile), own row, row below
   // (walking down onto the next slope tile).
-  for (const ty of [rb - 1, rb, rb + 1]) {
+  for (let ty = rb - 1; ty <= rb + 1; ty++) {
     const d = map.def(tx, ty);
     if (!d.slope) continue;
     const sy = slopeSurface(d, tx, ty, fx, TILE);
     const grad = (d.slope[1] - d.slope[0]) / TILE;
-    if (bottom >= sy) {
-      // Inside the slope's solid part: always push out (nothing can be under
-      // a slope - the tile beneath it is ground).
-      if (bottom - sy <= TILE + STEP_UP) return { sy, grad };
-    } else if (snap > 0 && sy - bottom <= snap) {
-      return { sy, grad };
+    // Inside the slope's solid part: always push out (nothing can be under a
+    // slope - the tile beneath it is ground). Above it: snap down if close.
+    if ((bottom >= sy && bottom - sy <= TILE + STEP_UP) || (bottom < sy && snap > 0 && sy - bottom <= snap)) {
+      SLOPE_HIT.sy = sy; // one shared result object: callers read it at once
+      SLOPE_HIT.grad = grad;
+      return SLOPE_HIT;
     }
   }
   return null;

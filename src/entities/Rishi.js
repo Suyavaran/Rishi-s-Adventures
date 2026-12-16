@@ -323,14 +323,15 @@ export class Rishi {
       const fy = this.y + this.h + 1;
       ice = map.def(Math.floor(this.x / 16), Math.floor(fy / 16)).slippery || map.def(Math.floor((this.x + this.w - 0.01) / 16), Math.floor(fy / 16)).slippery;
     }
-    return {
-      water,
-      surface: water !== LIQUID.NONE && map.waterAtPx(cx, this.y + 6) === LIQUID.NONE,
-      sand: feetT === T.QUICKSAND || midT === T.QUICKSAND,
-      vine: handT === T.VINE,
-      vineTx: Math.floor(cx / 16),
-      ice: !!ice,
-    };
+    // one reused object (read straight away by update)
+    const env = this._env || (this._env = { water: 0, surface: false, sand: false, vine: false, vineTx: 0, ice: false });
+    env.water = water;
+    env.surface = water !== LIQUID.NONE && map.waterAtPx(cx, this.y + 6) === LIQUID.NONE;
+    env.sand = feetT === T.QUICKSAND || midT === T.QUICKSAND;
+    env.vine = handT === T.VINE;
+    env.vineTx = Math.floor(cx / 16);
+    env.ice = !!ice;
+    return env;
   }
 
   bounceTileBelow(map) {

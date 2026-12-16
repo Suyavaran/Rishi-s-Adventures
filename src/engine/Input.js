@@ -171,6 +171,15 @@ export class Input {
   /** Poll connected gamepads (call once per rendered frame). */
   pollGamepads() {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    // getGamepads() builds a new list every call: only poll once a pad has
+    // been seen (browsers announce it on its first button press)
+    if (!this.padSeen) {
+      if (!this._padListen && typeof window !== 'undefined') {
+        this._padListen = true;
+        window.addEventListener('gamepadconnected', () => (this.padSeen = true));
+      }
+      return;
+    }
     const pads = navigator.getGamepads();
     const now = new Set();
     for (const gp of pads) {
