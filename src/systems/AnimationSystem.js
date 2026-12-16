@@ -59,27 +59,49 @@ export class RishiSprite {
     return !!this.meta.frames[frame];
   }
 
-  /** Draw `frame` with its feet centred on (footX, footY). */
+  /**
+   * Draw `frame` with its feet centred on (footX, footY).
+   * opts: glow (outline colour), white (damage flash), dw/dh (squash and
+   * stretch in whole pixels, feet stay planted), breathe (1 = upper body
+   * 1px lower: idle breathing; the legs don't move).
+   */
   draw(ctx, frame, flip, footX, footY, opts = {}) {
     const f = this.meta.frames[frame] || this.meta.frames.idle;
-    if (opts.glow) {
-      const img = this.glowAtlas(opts.glow, flip);
-      const sx = flip ? this.image.width - f.x - this.fw : f.x;
-      const px = flip ? this.fw - this.pivotX : this.pivotX;
-      ctx.drawImage(img, sx, f.y, this.fw, this.fh, Math.round(footX - px), Math.round(footY - this.pivotY), this.fw, this.fh);
+    const sx = flip ? this.image.width - f.x - this.fw : f.x;
+    const px = flip ? this.fw - this.pivotX : this.pivotX;
+    if (opts.glow) this.blit(ctx, this.glowAtlas(opts.glow, flip), sx, f.y, px, footX, footY, opts);
+    let img = flip ? this.mirrored : this.image;
+    if (opts.white) img = flip ? this.whiteMirrored || (this.whiteMirrored = mirror(this.white)) : this.white;
+    this.blit(ctx, img, sx, f.y, px, footX, footY, opts);
+  }
+
+  blit(ctx, img, sx, sy, px, footX, footY, opts) {
+    const fw = this.fw;
+    const fh = this.fh;
+    const dw = opts.dw || 0;
+    const dh = opts.dh || 0;
+    if (dw || dh) {
+      const w = fw + dw;
+      const h = fh + dh;
+      const x = Math.round(footX - (px * w) / fw);
+      const y = Math.round(footY - (this.pivotY * h) / fh);
+      ctx.drawImage(img, sx, sy, fw, fh, x, y, w, h);
+      return;
     }
-    const src = opts.white ? this.white : this.image;
-    if (!flip) {
-      ctx.drawImage(src, f.x, f.y, this.fw, this.fh, Math.round(footX - this.pivotX), Math.round(footY - this.pivotY), this.fw, this.fh);
-    } else {
-      let img = this.mirrored;
-      if (opts.white) img = this.whiteMirrored || (this.whiteMirrored = mirror(this.white));
-      const sx = this.image.width - f.x - this.fw;
-      const px = this.fw - this.pivotX;
-      ctx.drawImage(img, sx, f.y, this.fw, this.fh, Math.round(footX - px), Math.round(footY - this.pivotY), this.fw, this.fh);
+    const x = Math.round(footX - px);
+    const y = Math.round(footY - this.pivotY);
+    if (opts.breathe) {
+      const k = BREATH_SPLIT;
+      ctx.drawImage(img, sx, sy + k, fw, fh - k, x, y + k, fw, fh - k);
+      ctx.drawImage(img, sx, sy, fw, k, x, y + 1, fw, k);
+      return;
     }
+    ctx.drawImage(img, sx, sy, fw, fh, x, y, fw, fh);
   }
 }
+
+/** Row of the frame where Rishi's shirt ends: above it moves when he breathes. */
+const BREATH_SPLIT = 28;
 
 function mirror(src) {
   const c = makeCanvas(src.width, src.height);

@@ -12,6 +12,8 @@ const STAR_COLOURS = ['#ff4a6a', '#ff9c3f', '#ffe14a', '#6cd24c', '#4aa8ff', '#a
 /** Water tint by depth below the surface (0..10): deeper water is darker. */
 const WATER_FILLS = Array.from({ length: 11 }, (_, d) => `rgba(${30 - d * 2},${120 - d * 6},${225 - d * 6},${(0.34 + d * 0.035).toFixed(3)})`);
 
+const NO_SHAPE = { dw: 0, dh: 0, breathe: 0 };
+
 export class LevelRenderer {
   constructor(art) {
     this.art = art;
@@ -378,6 +380,7 @@ export class LevelRenderer {
     if (a <= 0) return;
     if (a < 1) ctx.globalAlpha = a;
 
+    const shape = p.dead ? NO_SHAPE : p.bodyShape();
     // golden cape behind his shoulders (the glide frame already has it)
     if (p.power === 'cape' && frame !== 'glide' && !p.dead) {
       const still = p.onGround && Math.abs(p.vx) < 20;
@@ -386,14 +389,19 @@ export class LevelRenderer {
       const img = art.sprites.capeOverlay[cf][facingRight ? 'left' : 'right'];
       const off = cf === 0 ? 17 : 15;
       const cx = facingRight ? px - off : px + off - img.width;
-      ctx.drawImage(img, cx, py - 28);
+      ctx.drawImage(img, cx, py - 28 - Math.round((shape.dh * 28) / 42) + (frame === 'idle' ? shape.breathe : 0));
     }
     let glow = null;
     if (p.starT > 0) glow = STAR_COLOURS[Math.floor(realTime * (calm ? 3 : 16)) % STAR_COLOURS.length];
     else if (p.power === 'growth') glow = '#7dff7a';
     else if (p.power === 'spark') glow = Math.floor(realTime * 6) % 2 ? '#ff9c3f' : '#ff7a3a';
     else if (p.power === 'cape') glow = '#ffd84a';
-    art.rishi.draw(ctx, frame, flip, px, py, glow ? { glow } : undefined);
+    const o = this._drawOpts || (this._drawOpts = {});
+    o.glow = glow;
+    o.dw = shape.dw;
+    o.dh = shape.dh;
+    o.breathe = frame === 'idle' ? shape.breathe : 0;
+    art.rishi.draw(ctx, frame, flip, px, py, o);
     ctx.globalAlpha = 1;
   }
 
@@ -600,6 +608,11 @@ export class LevelRenderer {
         ctx.scale(1, -1);
         ctx.drawImage(img, -Math.floor(img.width / 2), -Math.floor(img.height / 2));
         ctx.restore();
+      } else if (e.kind === 'boingo' && !e.onGround && e.vy < -60) {
+        // a hopping boingo stretches as it takes off
+        const w = img.width - 2;
+        const h = img.height + 2;
+        ctx.drawImage(img, sx - Math.floor(w / 2) + dx, sy - h + 1, w, h);
       } else {
         ctx.drawImage(img, sx - Math.floor(img.width / 2) + dx, sy - img.height + 1);
       }

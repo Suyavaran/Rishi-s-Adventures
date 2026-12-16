@@ -3,6 +3,13 @@ import { approach, sign } from '../engine/Physics.js';
 import { moveBody } from '../engine/Collision.js';
 import { T, LIQUID } from '../engine/Tiles.js';
 
+// Animation timing (seconds)
+const STRETCH_TIME = 0.14; // take-off stretch
+const SQUASH_TIME = 0.12; // landing squash
+const IDLE_WAVE_AFTER = 6; // standing still this long, Rishi waves...
+const IDLE_WAVE_EVERY = 7; // ...again every 7 s
+const IDLE_WAVE_TIME = 1.2; // for this long
+
 /**
  * Rishi - the player. Pure simulation (no rendering, no DOM).
  *
@@ -55,6 +62,10 @@ export class Rishi {
     this.takeoffSpeed = 0;
     this.skidding = false;
     this.landT = 0;
+    this.stretchT = 0; // take-off stretch (taller, thinner)
+    this.squashT = 0; // landing squash (shorter, wider)
+    this.squashK = 1;
+    this.idleT = 0;
     this.lastFallSpeed = 0;
 
     this.hearts = P.maxHearts;
@@ -114,6 +125,10 @@ export class Rishi {
     }
     this.speedMul = this.speedT > 0 ? P.speedBoost : 1;
     if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
+    if (this.stretchT > 0) this.stretchT = Math.max(0, this.stretchT - dt);
+    if (this.squashT > 0) this.squashT = Math.max(0, this.squashT - dt);
+    // standing still: after a while he breathes, then waves at the player
+    this.idleT = this.onGround && Math.abs(this.vx) < 2 && !c.left && !c.right && !this.climbing && !this.swimming ? this.idleT + dt : 0;
     if (this.throwT > 0) this.throwT = Math.max(0, this.throwT - dt);
     if (this.flutterT > 0) this.flutterT = Math.max(0, this.flutterT - dt);
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
@@ -225,6 +240,7 @@ export class Rishi {
       this.coyoteT = 0;
       this.jumpBufferT = 0;
       events && events.push(spin ? 'spin' : 'jump');
+      this.stretchT = STRETCH_TIME;
     }
 
     // ---- gravity (variable jump height) ----
@@ -257,6 +273,11 @@ export class Rishi {
     }
     if (this.justLanded) {
       this.lastFallSpeed = fallSpeed;
+      // squash on landing, more after a long fall
+      if (fallSpeed > 140) {
+        this.squashT = SQUASH_TIME;
+        this.squashK = Math.min(1, Math.max(0.35, (fallSpeed - 140) / 280));
+      }
       this.jumping = false;
       this.spinning = false;
       this.gliding = false;
@@ -346,6 +367,7 @@ export class Rishi {
       if (env.surface) {
         // leap out of the water
         this.vy = P.swimExitJump;
+        this.stretchT = STRETCH_TIME;
         this.jumping = true;
         this.takeoffSpeed = Math.abs(this.vx);
         events && events.push('jump');
@@ -427,6 +449,7 @@ export class Rishi {
   /** Launched upward (springboard). Holding JUMP keeps the full height. */
   launch(vy) {
     this.vy = vy;
+    this.stretchT = STRETCH_TIME;
     this.jumping = true;
     this.spinning = false;
     this.onGround = false;
@@ -549,6 +572,9 @@ export class Rishi {
       else frame = 'fall';
     } else if (this.landT > 0) {
       frame = 'land';
+    } else if (this.idleT > IDLE_WAVE_AFTER && (this.idleT - IDLE_WAVE_AFTER) % IDLE_WAVE_EVERY < IDLE_WAVE_TIME) {
+      frame = 'victory'; // a wave at the player
+      flip = false;
     } else if (this.skidding) {
       frame = 'skid';
       flip = this.vx < 0;
@@ -559,5 +585,29 @@ export class Rishi {
       frame = seq[Math.floor(this.runPhase / stride) % 4];
     }
     return { frame, flip };
+  }
+
+  /**
+   * Squash and stretch for drawing, in whole pixels: { dw, dh } added to the
+   * sprite's width and height (feet stay planted), and `breathe` (0 or 1),
+   * the idle breathing offset of his upper body.
+   */
+  bodyShape() {
+    let dw = 0;
+    let dh = 0;
+    if (this.squashT > 0 && this.onGround) {
+      const k = (this.squashT / SQUASH_TIME) * this.squashK;
+      dw = Math.round(5 * k);
+      dh = -Math.round(4 * k);
+    } else if (this.stretchT > 0 && !this.onGround) {
+      const k = this.stretchT / STRETCH_TIME;
+      dw = -Math.round(3 * k);
+      dh = Math.round(4 * k);
+    }
+    const out = this._shape || (this._shape = { dw: 0, dh: 0, breathe: 0 });
+    out.dw = dw;
+    out.dh = dh;
+    out.breathe = this.idleT > 0.6 && dw === 0 && dh === 0 ? Math.floor(this.idleT * 1.3) % 2 : 0;
+    return out;
   }
 }
