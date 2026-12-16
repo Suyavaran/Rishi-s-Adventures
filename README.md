@@ -5,10 +5,12 @@ installable, offline-capable Progressive Web App (HTML5 Canvas, JavaScript, CSS3
 Web Audio, IndexedDB). All art, music and level design are original; Rishi's
 sprites come from `assets/characters/rishi_sprites.png`.
 
-**Status: Phase 4 complete. All eight worlds (32 levels) are playable, from
-Sunny Meadows to the final battle in the Volcanic Fortress.** Every world has
-its own tileset, background, music, mechanics, enemies and boss. Beating the
-final boss rolls the ending.
+**Status: Phase 5 (polish) complete. All eight worlds (32 levels) are
+playable, from Sunny Meadows to the final battle in the Volcanic Fortress.**
+Every world has its own tileset, background, music, mechanics, enemies and
+boss. Beating the final boss rolls the ending. Phase 5 added animation,
+visual effects, music and sound polish, menus, performance work, difficulty
+balancing and an assist mode (see [Polish](#polish-phase-5)).
 
 | World | Theme and mechanics | Levels | Boss |
 | --- | --- | --- | --- |
@@ -56,6 +58,7 @@ npm run dev
 | `npm run test:e2e` | Playwright browser tests (needs a build; starts `preview` itself) |
 | `npm run test:all` | Unit tests, then build, then browser tests |
 | `npm run validate:levels` | Static checks plus a physics-based reachability check of every level |
+| `npm run difficulty` | Prints each level's difficulty metrics and the per-world difficulty curve |
 | `npm run sprites` | Re-extracts Rishi's frames from the sprite sheet into the atlas |
 | `npm run icons` | Re-generates the app icons |
 
@@ -78,6 +81,10 @@ The touch controls are multitouch, so you can hold RUN and a direction while
 pressing JUMP. They sit inside the iPhone safe areas. You can change their
 size and see-through level, and turn on "always run", in **Settings**. In
 portrait orientation, the game asks you to rotate the phone.
+
+The pause menu shows the level's name, coins, secrets found and time, and
+offers **RESUME**, **RETRY CHECKPOINT**, **RESTART LEVEL** (from the very
+start), **SETTINGS**, **WORLD MAP** and **TITLE SCREEN**.
 
 ### Power-ups
 
@@ -174,6 +181,122 @@ except when the boss is guarded. Each fight starts with a hint on screen.
 | King Magmaw, final boss | 8 | Charges, leaps with fire waves, hurls fireballs, shakes burning rocks down; its own music | When it is dazed or tired (never while it is throwing fire) |
 
 Unit tests run every boss through its moves and beat it in its rest windows.
+
+## Polish (Phase 5)
+
+### Settings
+
+Settings are on the title screen and in the pause menu. They are saved on
+the device, and they take effect at once.
+
+| Setting | Choices | What it does |
+| --- | --- | --- |
+| MUSIC, SOUND FX | 0–100% | Volumes |
+| BUTTON SIZE, BUTTON SEE-THRU | XS–XXL, 20–100% | Touch buttons |
+| ALWAYS RUN | ON / OFF | Run without holding RUN |
+| ASSIST MODE | ON / OFF | Pits, lava and quicksand cost a heart, not a life (below) |
+| SCREEN SHAKE | ON / OFF | Turns off the screen shake from crushers, thunder and boss slams, hits and defeats |
+| FLASHING | NORMAL / LESS | Less flashing: no blinking while invulnerable (Rishi turns see-through instead), and a slower star glow |
+| EFFECTS | AUTO / FULL / LOW | LOW halves the decorative particles and simplifies water and weather. AUTO switches to LOW if the frame rate stays under 45 fps for 3 seconds, and back after 12 seconds above 56 fps |
+| SHOW FPS | ON / OFF | Frame rate, render time per frame, and "FX LOW" when effects are reduced |
+
+### Assist mode
+
+With **ASSIST MODE** on, falling into a pit, touching lava or sinking in
+quicksand costs one hit instead of a life. A power-up form is lost first;
+otherwise Rishi loses a heart. He is then put back on the last firm ground
+he stood on, flashing (invulnerable) for 2 seconds. The game remembers a spot
+only if the ground under it and one tile either side is solid, unbreakable
+and away from hazards. Losing the last heart is still a real death.
+
+### Animation and effects
+
+* Rishi stretches when he takes off and squashes on hard landings (always
+  in whole pixels, with his feet planted). He breathes when standing still,
+  and waves at the player after 6 seconds.
+* Hit-stop: a very short freeze on stomps, kicks and boss hits.
+* Particles for each mechanic: splashes and bubbles in water, sand dust,
+  lava embers, a sparkle trail with the star, landing dust in the colour of
+  each world, rings on power-ups and secrets, confetti at checkpoints.
+* HUD: the coin icon hops when a coin is collected, a lost heart shakes and
+  flickers, a new heart pops in, and the score counts up.
+* Screens fade through black, and each level opens with an iris around Rishi.
+
+### Music and sound
+
+* Every second time a world tune comes round, it plays a variation: the
+  bass bounces between root and octave, the lead has a soft echo, and the
+  drums play a fill into the next loop.
+* New tunes for the world map and the ending.
+* Sounds are placed left or right in stereo by where they happen on screen.
+  Caves and the fortress add an echo, and underwater sounds are muffled.
+  Pausing muffles the music.
+* Raising pitch for each enemy in a stomp or shell chain, and new sounds for
+  skidding, bumping the ceiling, speed shoes wearing off, flame jets (with a
+  warning hiss), lava bubbles and wind gusts.
+
+### Menus
+
+* World map: each world is shown in its own scenery. Rishi walks along a
+  trail of level markers up to the boss flag. A panel shows the level's
+  name, your best time, the coins you found out of the total, and the boss's
+  name. UP/DOWN (or the arrows on screen) change world.
+* Long menus scroll, and some rows show a one-line hint.
+
+### Performance
+
+These measurements are from headless desktop Chromium with the CPU slowed
+down 4×, **not an iPhone**. Render time is the mean JavaScript time per
+frame (before → after):
+
+| Level | Before | After |
+| --- | --- | --- |
+| 1-1 | 1.99 ms | 1.08 ms |
+| 2-1 | 1.96 ms | 1.14 ms |
+| 4-2 | 2.41 ms | 1.56 ms |
+| 6-2 | 2.10 ms | 1.14 ms |
+| 8-4 (boss) | 3.28 ms (95th percentile 5.7 ms) | 1.49 ms (95th percentile 2.7 ms) |
+
+Memory allocated in the same timed run fell from 15.9 MB to 7.7 MB, which
+means less garbage-collection stutter. The main changes: outlined text is
+cached, tile art and sign text are cached, particle and collision code
+reuses objects instead of creating new ones, and gamepads are polled only
+after one is connected.
+
+### Difficulty balancing
+
+`npm run difficulty` measures each level from its data. It doesn't simulate
+play. The measures:
+
+* enemies and traps per 100 tiles, weighted by kind
+* gaps with nothing to stand on
+* exposed thorns, lava and quicksand
+* wind and currents
+* the longest stretch between checkpoints
+* power-up blocks, which count against the score
+
+It combines them into one score. The world curve is the mean score of each
+world's side-scrolling stages. Boss levels and the vertical climbs (3-2, 5-2,
+7-2) are left out, because a static count can't compare them fairly.
+
+Following the curve, extra enemies were added to 3-1, 3-3, 4-1, 4-2, 4-3,
+5-1, 5-3, 6-1, 6-3 and 7-2. 8-1, the first fortress level, has four flame
+jets in its corridor instead of six. All 32 levels still pass
+`npm run validate:levels`.
+
+| World | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mean score | 10.9 | 13.1 | 13.3 | 11.5 | 12.7 | 13.6 | 18.9 | 29.3 |
+
+A unit test checks the curve:
+
+* World 1 is the easiest and World 8 the hardest.
+* No world is more than 2 points easier than the one before it.
+* Each world's third stage is not easier than its first.
+
+World 4 dips a little because 4-1 teaches swimming, which these measures
+don't count. The scores are a guide for comparing levels, not a measure of
+how hard a level feels: that needs play-testing.
 
 ## Installing on iPhone
 
@@ -354,7 +477,7 @@ npm run validate:levels -- world4
 
 ## iPhone behaviour that needs testing on a real device
 
-Phases 1–4 were tested in desktop Chromium and in Chromium with iPhone
+Phases 1–5 were tested in desktop Chromium and in Chromium with iPhone
 emulation (844 × 390, touch, DPR 3). **They have not been tested on a
 physical iPhone or in real Safari.** These behaviours need a manual check on
 a device:
@@ -401,6 +524,20 @@ a device:
   the switch to and from boss music, through the speaker and headphones.
 * **The ending:** it rolls to the end, and a tap goes back to the map.
   Check the fireworks run smoothly and the text can be read on the phone.
+* **Phase 5:**
+  * Audio on the device: the stereo placement through headphones, the cave
+    and fortress echo, the underwater muffling, and the muffled music while
+    paused. The iPhone speaker is nearly mono, so the stereo effect may only
+    be audible through headphones.
+  * Frame rate with **SHOW FPS** on, on older iPhones and in Low Power Mode,
+    and whether **EFFECTS: AUTO** switches to LOW (the readout shows
+    "FX LOW") and back.
+  * Whether hit-stop and screen shake feel right on a small screen, and
+    whether **FLASHING: LESS** is comfortable.
+  * There is no haptic (vibration) feedback: Safari on iPhone does not
+    offer the Vibration API to web pages.
+  * Assist mode on touch: being put back after a fall in a level with
+    moving platforms (2-2, 7-1).
 
 ## Roadmap
 
@@ -412,7 +549,7 @@ The phases follow the project specification.
 | **2 (done)** | Slopes, moving/falling/circling platforms, springs, power-ups (growth, spark, golden cape, star, speed shoes), sparks and acorns, shellback/nutling/moundmole, hidden walls, portals, bonus rooms, World 1-2, tests |
 | **3 (done)** | World 1 complete: 1-3 and 1-4, thorns, canopies, boss gates, the Thornhorn boss with arena, health bar and boss music, world-clear screen, world medals, World 2 unlock |
 | **4 (done)** | Worlds 2–8 (28 levels) with their own tilesets, backgrounds and music; swimming, currents, quicksand, ice, wind, lava, vines, bouncy mushrooms, clouds, falling rocks and icicles; traps; 6 new enemies; 7 new bosses; the ending; tests |
-| 5 | Polish: more music, accessibility options, a time-attack mode |
+| **5 (done)** | Polish: squash and stretch, breathing and idle animation, hit-stop, particles for each mechanic, HUD animation, fades and iris; music variations, map and ending tunes, stereo, room echo, pause muffle, new sounds; themed world map, pause info, RESTART LEVEL, scrolling settings with assist mode, screen shake, flashing, effects quality and FPS display; performance work; difficulty metrics and level tuning; tests |
 | 6 | iPhone deployment and checks on a real device |
 
 **Known limitations:**
@@ -426,6 +563,12 @@ The phases follow the project specification.
   level, and not on a device.
 * Some browser tests use test hooks (teleporting, giving the star) to reach
   the parts under test quickly. The boss unit tests use button presses only.
+* The **difficulty scores** are static measures of the level data, not of
+  play. The **performance numbers** come from headless desktop Chromium with
+  a slowed CPU, not from an iPhone.
+* A **time-attack mode**, listed for Phase 5 in the earlier roadmap, was not
+  built. Best times are still recorded for each level and shown on the
+  world map.
 
 Each world's theme and music are listed in `KNOWN_THEMES` / `KNOWN_MUSIC`
 in `LevelManager.js`; the validator accepts only those.

@@ -315,6 +315,9 @@ function exposeDebugHooks(game) {
     get profile() {
       return game.profile && structuredClone(game.profile);
     },
+    get settings() {
+      return structuredClone(game.settings);
+    },
     get slot() {
       return game.slot;
     },

@@ -174,7 +174,7 @@ test.describe('saving & progression', () => {
     await page.waitForTimeout(200);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.__RISHI__.mode === 'paused');
-    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown'); // TITLE SCREEN
+    await page.keyboard.press('ArrowUp'); // TITLE SCREEN: the last item (the list wraps)
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.__RISHI__.scene === 'title');
     await page.keyboard.press('Enter'); // NEW GAME
