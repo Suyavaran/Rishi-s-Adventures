@@ -494,3 +494,30 @@ describe('Phase 4: bosses of Worlds 2-8', () => {
     expect(lv.boss.cfg.music).toBe('fortress');
   });
 });
+
+describe('Phase 4: all eight worlds are built', () => {
+  it('32 levels, four per world, each world in its own theme with a boss finale', async () => {
+    const { LEVELS, WORLDS } = await import('../../src/systems/LevelManager.js');
+    expect(WORLDS).toHaveLength(8);
+    expect(Object.keys(LEVELS)).toHaveLength(32);
+    const themes = new Set();
+    for (const w of WORLDS) {
+      expect(w.levels).toHaveLength(4);
+      const ts = new Set(w.levels.map((id) => LEVELS[id].theme || 'meadow'));
+      expect(ts.size).toBe(1);
+      themes.add([...ts][0]);
+      const last = LEVELS[w.levels[3]];
+      expect(last.entities.some((e) => e.type === 'boss')).toBe(true);
+    }
+    expect(themes.size).toBe(8);
+  });
+
+  it('the validator accepts known backdrops and rejects unknown ones', async () => {
+    const { LEVELS, validateLevel } = await import('../../src/systems/LevelManager.js');
+    const l = structuredClone(LEVELS['4-2']);
+    expect(l.background).toBe('underwater');
+    expect(validateLevel(l).errors).toEqual([]);
+    l.background = 'moonbase';
+    expect(validateLevel(l).errors.join()).toMatch(/background/);
+  });
+});

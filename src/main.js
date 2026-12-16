@@ -1,3 +1,4 @@
+import { EndingScene } from './ui/Ending.js';
 import { Renderer } from './engine/Renderer.js';
 import { Input } from './engine/Input.js';
 import { AudioEngine } from './engine/Audio.js';
@@ -142,6 +143,7 @@ async function boot() {
   game.register('title', new TitleScene());
   game.register('worldmap', new WorldMapScene());
   game.register('level', new LevelScene());
+  game.register('ending', new EndingScene());
 
   // Canvas taps for menus (on release, which counts as a user gesture on iOS
   // so file pickers / share sheets opened from menus are allowed).

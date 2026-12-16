@@ -4,6 +4,18 @@ import { drawText } from '../gfx/Font.js';
 import { panel } from './Menu.js';
 import { formatTime } from './HUD.js';
 
+/** World map colours per theme: three sky bands, ground and its stripes. */
+const MAP_COLORS = {
+  meadow: { sky: ['#5aa8ff', '#84c6ff', '#b8e4ff'], ground: ['#5cc66a', '#3e9e56'] },
+  cave: { sky: ['#140d34', '#20164c', '#2c2064'], ground: ['#5a4a8a', '#7a62b8'] },
+  desert: { sky: ['#f0a050', '#f8c070', '#ffe0a0'], ground: ['#e8b060', '#c88a40'] },
+  ocean: { sky: ['#4aa8f0', '#7ac8ff', '#b0e4ff'], ground: ['#2a7ac8', '#f0d8a0'] },
+  forest: { sky: ['#1e3a3a', '#2a5048', '#3a6858'], ground: ['#3a8a4a', '#2a6a38'] },
+  snow: { sky: ['#8ab0e0', '#b0ccf0', '#d8e8ff'], ground: ['#eef6ff', '#b8d0f0'] },
+  sky: { sky: ['#4a98f0', '#7ab8ff', '#b8dcff'], ground: ['#ffffff', '#d0e8ff'] },
+  castle: { sky: ['#1a0a18', '#3a1420', '#6a2420'], ground: ['#5a5060', '#ff6a1c'] },
+};
+
 /**
  * World map / level select. One page per world; four level nodes joined by
  * a path. Rishi stands on the selected node.
@@ -114,14 +126,15 @@ export class WorldMapScene {
     const open = this.worldUnlocked(this.world);
     this.rects = [];
     // backdrop
-    const pal = open ? ['#5aa8ff', '#84c6ff', '#b8e4ff'] : ['#3a3f5a', '#4a5070', '#5a6080'];
+    const theme = MAP_COLORS[world.theme] || MAP_COLORS.meadow;
+    const pal = open ? theme.sky : ['#3a3f5a', '#4a5070', '#5a6080'];
     pal.forEach((c, i) => {
       ctx.fillStyle = c;
       ctx.fillRect(0, Math.floor((i * H) / 3), W, Math.ceil(H / 3) + 1);
     });
-    ctx.fillStyle = open ? '#5cc66a' : '#4a5a5a';
+    ctx.fillStyle = open ? theme.ground[0] : '#4a5a5a';
     ctx.fillRect(0, H * 0.55, W, H * 0.45);
-    ctx.fillStyle = open ? '#3e9e56' : '#3a4848';
+    ctx.fillStyle = open ? theme.ground[1] : '#3a4848';
     for (let x = 0; x < W; x += 24) ctx.fillRect(x + ((x / 24) % 2) * 6, H * 0.55, 12, 3);
 
     // header
@@ -132,6 +145,9 @@ export class WorldMapScene {
     const prog = worldProgress(this.g.profile, this.world);
     const status = cleared ? 'WORLD CLEAR!' : open ? `${prog} / 4 LEVELS` : 'LOCKED';
     drawText(ctx, status, W / 2, top + 28, { align: 'center', color: cleared ? '#ffe14a' : '#bfe6ff', outline: '#1a1030' });
+    if (this.g.profile.gameComplete && this.world === 8) {
+      drawText(ctx, 'GAME COMPLETE - ALL WORLDS SAVED!', W / 2, top + 54, { align: 'center', color: '#ffe14a', outline: '#1a1030' });
+    }
     // a medal for every world whose boss is beaten
     for (let w = 1; w <= 8; w++) {
       const mx = Math.round(W / 2 - 8 * 7 + (w - 1) * 14 + 3);

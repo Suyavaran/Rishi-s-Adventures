@@ -48,6 +48,7 @@ export function newProfile(slot, now = new Date()) {
     score: 0,
     abilities: { maxHearts: PLAYER_PHYSICS.maxHearts, powerup: null },
     playTime: 0,
+    gameComplete: false, // King Magmaw beaten (the ending has been seen)
   };
 }
 
@@ -118,6 +119,7 @@ export function validateProfile(raw, slot) {
   d.coins = int(raw.coins, 0, 99, 0);
   d.score = int(raw.score, 0, 99999999, 0);
   d.playTime = num(raw.playTime, 0, 1e9, 0);
+  d.gameComplete = raw.gameComplete === true;
   const ab = raw.abilities && typeof raw.abilities === 'object' ? raw.abilities : {};
   d.abilities = {
     maxHearts: int(ab.maxHearts, 1, 6, PLAYER_PHYSICS.maxHearts),

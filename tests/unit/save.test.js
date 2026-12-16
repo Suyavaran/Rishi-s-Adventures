@@ -245,3 +245,23 @@ describe('progression (level transitions)', () => {
     expect(p.checkpoint).toBe(null);
   });
 });
+
+describe('game completion flag (Phase 4 ending)', () => {
+  it('a new profile is not complete; the flag survives a save round-trip', async () => {
+    const p = newProfile(1);
+    expect(p.gameComplete).toBe(false);
+    p.gameComplete = true;
+    await saves.saveSlot(1, p);
+    const back = await saves.loadSlot(1);
+    expect(back.status).toBe('ok');
+    expect(back.profile.gameComplete).toBe(true);
+  });
+
+  it('only a real boolean true marks the game complete', () => {
+    for (const bad of ['yes', 1, null, undefined, {}]) {
+      const v = validateProfile({ ...newProfile(1), gameComplete: bad });
+      expect(v.ok).toBe(true);
+      expect(v.data.gameComplete).toBe(false);
+    }
+  });
+});

@@ -472,9 +472,16 @@ export class LevelScene {
     this.modeT = 0;
     this.updateControlsVisibility();
     const items = [];
-    if (res.next && isLevelBuilt(res.next)) items.push({ label: `PLAY ${res.next}`, onSelect: () => this.g.go('level', { levelId: res.next }) });
+    // the final boss: roll the ending (always offered, first on the list)
+    this.clearInfo.finale = this.isBossLevel && !res.next;
+    if (this.clearInfo.finale) items.push({ label: 'THE END', onSelect: () => this.g.go('ending', {}) });
     const celebrate = this.isBossLevel && !prev ? parseLevelId(this.levelId).world : null;
-    items.push({ label: 'WORLD MAP', onSelect: () => this.g.go('worldmap', celebrate ? { celebrate } : {}) });
+    const mapItem = { label: 'WORLD MAP', onSelect: () => this.g.go('worldmap', celebrate ? { celebrate } : {}) };
+    // after a world boss the map comes first, so the new medal and the
+    // newly unlocked world are shown; otherwise the next level comes first
+    if (this.isBossLevel) items.push(mapItem);
+    if (res.next && isLevelBuilt(res.next)) items.push({ label: `PLAY ${res.next}`, onSelect: () => this.g.go('level', { levelId: res.next }) });
+    if (!this.isBossLevel) items.push(mapItem);
     items.push({ label: 'PLAY AGAIN', onSelect: () => this.g.go('level', { levelId: this.levelId }) });
     this.endMenu = new MenuList(items, { width: 150, rowH: 16 });
   }
@@ -557,6 +564,7 @@ export class LevelScene {
       const nw = WORLDS[info.worldClear.id];
       drawText(ctx, `${info.worldClear.name.toUpperCase()} IS SAFE!`, view.w / 2, y + 72, { align: 'center', color: '#7dff7a' });
       if (nw) drawText(ctx, `WORLD ${nw.id}: ${nw.name.toUpperCase()} UNLOCKED`, view.w / 2, y + 81, { align: 'center', color: '#bfe6ff' });
+      else drawText(ctx, 'ALL EIGHT WORLDS ARE SAFE!', view.w / 2, y + 81, { align: 'center', color: '#ffe14a' });
     } else if (info.next && !isLevelBuilt(info.next)) {
       drawText(ctx, `LEVEL ${info.next} UNLOCKED`, view.w / 2, y + 72, { align: 'center', color: '#7dff7a' });
       drawText(ctx, '(COMING IN THE NEXT UPDATE)', view.w / 2, y + 81, { align: 'center', color: '#8a8aa8' });

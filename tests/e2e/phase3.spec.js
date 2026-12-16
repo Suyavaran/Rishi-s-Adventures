@@ -62,7 +62,7 @@ test.describe('phase 3 (World 1 complete)', () => {
     expect(saved.completedLevels['1-4']).toBeTruthy();
     expect(saved.unlockedLevels).toContain('2-1');
     expect(saved.currentLevel).toBe('2-1');
-    // 2-1 is not built yet, so the first option is WORLD MAP: it opens on World 2
+    // after a world boss the first option is WORLD MAP: it opens on World 2
     await page.waitForTimeout(700);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.__RISHI__.scene === 'worldmap', null, { timeout: 10_000 });
