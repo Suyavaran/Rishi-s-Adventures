@@ -49,6 +49,20 @@ export class LevelScene {
   exit() {
     this.g.touch.show(false);
     this.g.touch.showPause(false);
+    this.g.audio.setRoom('none');
+    this.g.audio.setMuffled(false);
+    this.g.audio.setPan(0);
+  }
+
+  /** The echo of the place Rishi is in right now. */
+  roomSound() {
+    const lv = this.level;
+    const p = lv.player;
+    if (p.swimming || lv.data.background === 'underwater') return 'underwater';
+    const room = lv.roomAt(p.cx);
+    if ((room && room.bg === 'cave') || lv.data.theme === 'cave') return 'cave';
+    if (lv.data.theme === 'castle') return 'hall';
+    return 'none';
   }
 
   begin(checkpointId) {
@@ -120,13 +134,16 @@ export class LevelScene {
     this.resumeMode = this.mode;
     this.mode = 'paused';
     this.pauseMenu.open();
+    this.g.audio.setPan(0);
     this.g.audio.play('pause');
+    this.g.audio.setMuffled(true);
     this.g.input.releaseAll();
     this.updateControlsVisibility();
     this.autosave();
   }
 
   resume() {
+    this.g.audio.setMuffled(false);
     this.mode = this.resumeMode || 'play';
     this.g.input.clearLatches();
     this.updateControlsVisibility();
@@ -196,6 +213,8 @@ export class LevelScene {
     this.g.profile.playTime += dt;
     lv.step(dt, input.consumeStep());
     this.handleEvents(lv.drainEvents());
+    const room = this.roomSound();
+    if (room !== this.g.audio.roomName) this.g.audio.setRoom(room);
     if (!lv.warp) this.updateRoom(false);
     if (lv.warp) {
       this.camera.prevX = this.camera.x;
@@ -216,8 +235,21 @@ export class LevelScene {
   handleEvents(events) {
     const a = this.g.audio;
     const fx = this.particles;
+    const half = this.camera.w / 2;
+    const mid = this.camera.x + half;
     for (const e of events) {
+      // sounds come from where they happen: left or right of the screen centre
+      a.setPan(typeof e.x === 'number' ? Math.max(-1, Math.min(1, (e.x - mid) / half)) * 0.8 : 0);
       switch (e.type) {
+        case 'skid':
+        case 'bonk':
+        case 'speedend':
+        case 'flame':
+        case 'flamewarn':
+        case 'blub':
+        case 'gust':
+          a.play(e.type);
+          break;
         case 'splash':
           a.play('splash');
           fx.debris(e.x, e.y - 20);
@@ -290,7 +322,7 @@ export class LevelScene {
           a.play('itempop');
           break;
         case 'stomp':
-          a.play('stomp');
+          a.play('stomp', e.chain || 1);
           fx.stars(e.x, e.y);
           fx.text(e.x, e.y - 6, String([100, 200, 400, 800, 1000, 2000, 4000, 8000][Math.min(7, (e.chain || 1) - 1)]));
           break;
@@ -299,7 +331,7 @@ export class LevelScene {
           fx.poof(e.x, e.y);
           break;
         case 'kick':
-          a.play('kick');
+          a.play('kick', e.chain || 1);
           fx.stars(e.x, e.y);
           break;
         case 'hurt':
@@ -443,6 +475,7 @@ export class LevelScene {
           break;
       }
     }
+    a.setPan(0); // menus and music cues stay centred
   }
 
   onDead() {

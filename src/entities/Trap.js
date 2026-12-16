@@ -117,6 +117,7 @@ export class Trap {
         if (!this.up && this.t >= this.every) {
           this.t = 0;
           this.up = true;
+          this.leapt = true; // read (and cleared) by the level for its sound
           this.vy = -Math.sqrt(2 * 600 * this.height);
         }
         if (this.up) {

@@ -392,6 +392,62 @@ export const SONGS = {
   },
 
   // A whole world finished (original fanfare)
+  // World map (original): an easy-going walk in G major
+  map: {
+    bpm: 112,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.13,
+        notes: `B4 . D5 . G5 . F#5 E5 | D5 . B4 . E5 . G5 . | C5 . E5 . G5 . A5 . | F#5 . . . D5 . . . |
+                B4 . D5 . G5 . B5 . | A5 G5 F#5 E5 G5 . E5 . | C5 . E5 . D5 . F#5 . | G5 . . . _ . . . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.22,
+        notes: `G2 . D3 . G2 . D3 . | E2 . B2 . E2 . B2 . | C3 . G3 . C3 . G3 . | D3 . A3 . D3 . F#3 . |
+                G2 . D3 . G2 . D3 . | E2 . B2 . E2 . G2 . | A2 . E3 . D3 . A2 . | G2 . D3 . G2 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `G4 . . . B4 . . . | G4 . . . B4 . . . | E4 . . . G4 . . . | F#4 . . . A4 . . . |
+                G4 . . . B4 . . . | E4 . . . B4 . . . | E4 . . . F#4 . . . | B4 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.1, notes: `k _ h _ s _ h _ | k _ h _ s _ h h |`.repeat(4) },
+    ],
+  },
+
+  // The ending (original): a bright victory march in C major
+  ending: {
+    bpm: 120,
+    stepsPerBeat: 2,
+    loop: true,
+    tracks: [
+      {
+        inst: 'lead',
+        vol: 0.15,
+        notes: `E5 . G5 . C6 . . . | A5 . C6 . E6 . . . | F5 . A5 . C6 . A5 . | G5 . . . B5 . D6 . |
+                E6 . D6 C6 G5 . E5 . | A5 . G5 . E5 . C5 . | F5 . A5 . D5 . B5 . | C6 . . . . . _ . |`,
+      },
+      {
+        inst: 'bass',
+        vol: 0.23,
+        notes: `C3 . G3 . C3 . G3 . | A2 . E3 . A2 . E3 . | F2 . C3 . F2 . C3 . | G2 . D3 . G2 . D3 . |
+                C3 . G3 . C3 . G3 . | A2 . E3 . A2 . E3 . | F2 . C3 . G2 . D3 . | C3 . G2 . C3 . _ . |`,
+      },
+      {
+        inst: 'harmony',
+        vol: 0.06,
+        notes: `C5 . . . E5 . . . | C5 . . . E5 . . . | A4 . . . C5 . . . | B4 . . . D5 . . . |
+                C5 . . . G4 . . . | E4 . . . A4 . . . | A4 . . . B4 . . . | E5 . . . _ . . . |`,
+      },
+      { inst: 'drums', vol: 0.12, notes: `${'k _ h k s _ h _ | '.repeat(7)}k _ s s s s s s |` },
+    ],
+  },
+
   worldclear: {
     bpm: 140,
     stepsPerBeat: 4,
@@ -477,8 +533,31 @@ export function compileSong(song) {
         events.push({ step: i, midi, len });
       }
     }
-    return { inst: t.inst, vol: t.vol, length: tokens.length, events };
+    // events indexed by step, so the player never scans the whole track
+    const byStep = Array.from({ length: tokens.length }, () => []);
+    for (const ev of events) {
+      // the variation's bouncing bass: the root for one step, then its octave
+      if (t.inst === 'bass' && ev.len >= 2) ev.bounce = [{ step: ev.step, midi: ev.midi, len: 1 }, { step: ev.step + 1, midi: ev.midi + 12, len: ev.len - 1 }];
+      byStep[ev.step].push(ev);
+    }
+    return { inst: t.inst, vol: t.vol, length: tokens.length, events, byStep };
   });
   const length = Math.max(...tracks.map((t) => t.length));
-  return { ...song, tracks, length, stepDur: 60 / song.bpm / song.stepsPerBeat };
+  const stepsPerBar = song.stepsPerBeat * 4;
+  return { ...song, tracks, length, stepsPerBar, stepDur: 60 / song.bpm / song.stepsPerBeat };
+}
+
+/**
+ * Every second time a looping song comes round it is played as a variation,
+ * so a level's music doesn't repeat note for note: the lead gets a quiet echo
+ * one step behind, long bass notes bounce between root and octave, and the
+ * drums play a fill into the next loop. True for the passes that vary.
+ */
+export function variationFor(song, pass) {
+  return song.loop && pass % 2 === 1;
+}
+
+/** Drum fill for the last half bar before a loop restarts. */
+export function fillDrum(stepInFill) {
+  return ['s', 's', 'k', 's', 's', 's', 's', 's'][stepInFill % 8];
 }

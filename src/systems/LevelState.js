@@ -220,7 +220,9 @@ export class LevelState {
     }
 
     // --- wind gusts (Frost Mountains): level.wind = {speed, period, duty}
+    const calm = p.windX === 0;
     p.windX = this.windAt(this.time);
+    if (calm && p.windX !== 0) this.emit('gust', p.cx, p.y, { dir: Math.sign(p.windX) });
 
     // --- Rishi
     this._pEvents.length = 0;
@@ -232,12 +234,17 @@ export class LevelState {
     for (const name of this._pEvents) {
       if (name === 'skid') {
         if (Math.floor(this.time * 30) % 3 === 0) this.emit('dust', p.cx, p.bottom);
+        if (!p.wasSkidding) this.emit('skid', p.cx, p.bottom);
       } else if (name === 'fire') {
         this.fireSpark();
-      } else if (name !== 'ceiling') {
+      } else if (name === 'ceiling') {
+        // a bonk on a plain ceiling (blocks make their own sound)
+        if (!p.ceilingTile) this.emit('bonk', p.cx, p.y);
+      } else {
         this.emit(name, p.cx, p.bottom);
       }
     }
+    p.wasSkidding = this._pEvents.includes('skid');
     if (p.hitCeiling && p.ceilingTile) this.hitBlock(p.ceilingTile.tx, p.ceilingTile.ty);
     this.checkHazards();
     this.checkTraps();
@@ -261,6 +268,18 @@ export class LevelState {
     const p = this.player;
     if (p.dead || this.status !== 'playing') return;
     for (const t of this.traps) {
+      // sounds for traps near Rishi (on screen or about to be)
+      if (t.kind === 'flamejet') {
+        const st = t.jetState;
+        if (st !== t.lastJet && Math.abs(t.tx * TILE - p.cx) < 260) {
+          if (st === 'on') this.emit('flame', t.tx * TILE + 8, t.ty * TILE);
+          else if (st === 'warn') this.emit('flamewarn', t.tx * TILE + 8, t.ty * TILE);
+        }
+        t.lastJet = st;
+      } else if (t.kind === 'lavabubble' && t.leapt) {
+        t.leapt = false;
+        if (Math.abs(t.x - p.cx) < 260) this.emit('blub', t.x + 6, t.y);
+      }
       if (t.kind === 'crusher' && t.landed) {
         t.landed = false;
         this.emit('crush', t.x + t.w / 2, t.y + t.h);

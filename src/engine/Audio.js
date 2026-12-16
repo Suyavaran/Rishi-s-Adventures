@@ -1,4 +1,6 @@
-import { SONGS, compileSong, midiToFreq } from './music.js';
+import { SONGS, compileSong, midiToFreq, variationFor, fillDrum } from './music.js';
+
+const FILL_EVENTS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ step: 0, drum: fillDrum(i), len: 1 }));
 
 /**
  * Web Audio chiptune engine: original synthesized music + sound effects.
@@ -8,6 +10,17 @@ import { SONGS, compileSong, midiToFreq } from './music.js';
  * from a touch/click/key handler. The context is suspended when the app is
  * backgrounded and resumed when it returns.
  */
+/** Fixed stereo positions sound effects are routed to. */
+const PAN_POSITIONS = [-0.7, -0.4, 0, 0.4, 0.7];
+
+/** Room echo settings: send level, delay (s), feedback, tone (low-pass Hz). */
+export const ROOMS = {
+  none: { send: 0, delay: 0.12, feedback: 0, tone: 4000 },
+  cave: { send: 0.22, delay: 0.16, feedback: 0.38, tone: 2600 },
+  underwater: { send: 0.28, delay: 0.11, feedback: 0.45, tone: 900 },
+  hall: { send: 0.16, delay: 0.21, feedback: 0.3, tone: 3000 },
+};
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -29,12 +42,7 @@ export class AudioEngine {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         this.ctx = new AC({ latencyHint: 'interactive' });
-        this.master = this.ctx.createGain();
-        this.master.connect(this.ctx.destination);
-        this.musicBus = this.ctx.createGain();
-        this.sfxBus = this.ctx.createGain();
-        this.musicBus.connect(this.master);
-        this.sfxBus.connect(this.master);
+        this.buildGraph();
         this.applyVolumes();
         this.noise = this.makeNoise();
         this.pulse = this.makePulseWave(0.25);
@@ -52,6 +60,82 @@ export class AudioEngine {
     } catch (e) {
       console.warn('audio unlock failed', e);
     }
+  }
+
+  /**
+   * musicBus, sfxBus -> master -> muffle (low-pass, closes while paused) -> out.
+   * Both buses also feed a room echo (a filtered feedback delay) whose amount
+   * depends on where Rishi is: caves, underwater and the fortress echo.
+   * Sound effects go through one of a few fixed stereo panners, chosen by
+   * where on screen the sound happens (no nodes are created per pan).
+   */
+  buildGraph() {
+    const ctx = this.ctx;
+    this.master = ctx.createGain();
+    this.muffle = ctx.createBiquadFilter();
+    this.muffle.type = 'lowpass';
+    this.muffle.frequency.value = 20000;
+    this.master.connect(this.muffle).connect(ctx.destination);
+    this.musicBus = ctx.createGain();
+    this.sfxBus = ctx.createGain();
+    this.musicBus.connect(this.master);
+    this.sfxBus.connect(this.master);
+    // room echo
+    this.roomIn = ctx.createGain();
+    this.roomIn.gain.value = 0;
+    this.roomDelay = ctx.createDelay(1);
+    this.roomTone = ctx.createBiquadFilter();
+    this.roomTone.type = 'lowpass';
+    this.roomFb = ctx.createGain();
+    this.musicBus.connect(this.roomIn);
+    this.sfxBus.connect(this.roomIn);
+    this.roomIn.connect(this.roomDelay);
+    this.roomDelay.connect(this.roomTone);
+    this.roomTone.connect(this.roomFb).connect(this.roomDelay);
+    this.roomTone.connect(this.master);
+    this.setRoom(this.roomName || 'none');
+    // stereo positions
+    this.panners = [];
+    if (ctx.createStereoPanner) {
+      for (const pos of PAN_POSITIONS) {
+        const pn = ctx.createStereoPanner();
+        pn.pan.value = pos;
+        pn.connect(this.sfxBus);
+        this.panners.push(pn);
+      }
+    }
+    this.out = this.sfxBus;
+  }
+
+  /** Echo for the place Rishi is in: 'none' | 'cave' | 'underwater' | 'hall'. */
+  setRoom(name) {
+    this.roomName = ROOMS[name] ? name : 'none';
+    if (!this.ctx) return;
+    const r = ROOMS[this.roomName];
+    const t = this.ctx.currentTime;
+    this.roomIn.gain.setTargetAtTime(r.send, t, 0.1);
+    this.roomDelay.delayTime.setTargetAtTime(r.delay, t, 0.05);
+    this.roomFb.gain.setTargetAtTime(r.feedback, t, 0.1);
+    this.roomTone.frequency.setTargetAtTime(r.tone, t, 0.1);
+  }
+
+  /** Paused: the whole mix sounds muffled and quieter, as if behind a door. */
+  setMuffled(on) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.muffle.frequency.setTargetAtTime(on ? 650 : 20000, t, 0.05);
+    this.master.gain.setTargetAtTime(on ? 0.6 : 1, t, 0.05);
+  }
+
+  /** Where the next sound effects happen, -1 (left) .. 1 (right). */
+  setPan(p) {
+    if (!this.ctx || !this.panners || !this.panners.length || !(Math.abs(p) > 0.08)) {
+      this.out = this.sfxBus;
+      return;
+    }
+    let best = 0;
+    for (let i = 1; i < PAN_POSITIONS.length; i++) if (Math.abs(PAN_POSITIONS[i] - p) < Math.abs(PAN_POSITIONS[best] - p)) best = i;
+    this.out = this.panners[best];
   }
 
   setVolumes(music, sfx) {
@@ -119,7 +203,7 @@ export class AudioEngine {
       lfo.start(t0);
       lfo.stop(t0 + dur + 0.02);
     }
-    osc.connect(g).connect(bus || this.sfxBus);
+    osc.connect(g).connect(bus || this.out || this.sfxBus);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
@@ -136,16 +220,18 @@ export class AudioEngine {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(f).connect(g).connect(bus || this.sfxBus);
+    src.connect(f).connect(g).connect(bus || this.out || this.sfxBus);
     src.start(t0, Math.random() * 0.5);
     src.stop(t0 + dur + 0.02);
   }
 
   // ------------------------------------------------------------------- sfx
 
-  play(name) {
+  /** Play a sound effect. `chain` raises the pitch of stomp/kick combos. */
+  play(name, chain = 0) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const P = this.pulse;
+    const up = Math.pow(2, Math.min(Math.max(0, chain - 1), 7) / 6); // a whole tone per combo step
     switch (name) {
       case 'jump':
         this.tone({ wave: P, freq: 300, freqEnd: 820, dur: 0.14, vol: 0.12 });
@@ -160,13 +246,14 @@ export class AudioEngine {
         this.tone({ wave: P, freq: 1319, start: 0.06, dur: 0.28, vol: 0.1, release: 0.22 });
         break;
       case 'stomp':
-        this.tone({ type: 'square', freq: 260, freqEnd: 90, dur: 0.1, vol: 0.14 });
+        this.tone({ type: 'square', freq: 260 * up, freqEnd: 90 * up, dur: 0.1, vol: 0.14 });
+        if (chain > 1) this.tone({ wave: P, freq: 880 * up, dur: 0.07, vol: 0.06, start: 0.03 });
         this.noiseBurst({ dur: 0.05, vol: 0.12, freq: 1200 });
         break;
       case 'kick':
       case 'spinkill':
         this.noiseBurst({ dur: 0.14, vol: 0.16, freq: 2500 });
-        this.tone({ type: 'triangle', freq: 700, freqEnd: 160, dur: 0.16, vol: 0.2 });
+        this.tone({ type: 'triangle', freq: 700 * up, freqEnd: 160 * up, dur: 0.16, vol: 0.2 });
         break;
       case 'break':
         this.noiseBurst({ dur: 0.25, vol: 0.22, freq: 900 });
@@ -196,6 +283,31 @@ export class AudioEngine {
           this.tone({ type: 'triangle', freq: f, start: i * 0.07, dur: 0.3, vol: 0.18, release: 0.25 });
           this.tone({ wave: this.pulse12, freq: f * 2, start: i * 0.07, dur: 0.12, vol: 0.04 });
         });
+        break;
+      case 'skid':
+        this.noiseBurst({ dur: 0.16, vol: 0.07, filter: 'bandpass', freq: 2600, q: 3 });
+        this.tone({ type: 'square', freq: 1500, freqEnd: 1100, dur: 0.12, vol: 0.025 });
+        break;
+      case 'bonk':
+        this.tone({ type: 'triangle', freq: 220, freqEnd: 110, dur: 0.07, vol: 0.18 });
+        break;
+      case 'speedend':
+        [988, 784, 587].forEach((f, i) => this.tone({ wave: P, freq: f, start: i * 0.06, dur: 0.06, vol: 0.06 }));
+        break;
+      case 'flamewarn':
+        this.noiseBurst({ dur: 0.3, vol: 0.04, filter: 'bandpass', freq: 900, q: 4 });
+        break;
+      case 'flame':
+        this.noiseBurst({ dur: 0.5, vol: 0.12, filter: 'lowpass', freq: 1400 });
+        this.tone({ type: 'sawtooth', freq: 90, freqEnd: 60, dur: 0.4, vol: 0.05 });
+        break;
+      case 'blub':
+        this.tone({ type: 'sine', freq: 180, freqEnd: 420, dur: 0.12, vol: 0.12 });
+        this.tone({ type: 'sine', freq: 260, freqEnd: 520, start: 0.08, dur: 0.08, vol: 0.06 });
+        break;
+      case 'gust':
+        this.noiseBurst({ dur: 0.9, vol: 0.06, filter: 'bandpass', freq: 500, q: 0.8 });
+        this.noiseBurst({ start: 0.2, dur: 0.7, vol: 0.04, filter: 'bandpass', freq: 900, q: 1.2 });
         break;
       case 'land':
         this.noiseBurst({ dur: 0.05, vol: 0.05, freq: 600 });
@@ -368,6 +480,7 @@ export class AudioEngine {
     this.songName = name;
     this.wantMusic = song.loop ? name : null;
     this.step = 0;
+    this.pass = 0;
     this.nextTime = this.ctx.currentTime + 0.06;
     this.songGain = this.ctx.createGain();
     this.songGain.connect(this.musicBus);
@@ -411,10 +524,28 @@ export class AudioEngine {
           return;
         }
         this.step = 0;
+        this.pass++;
       }
+      const vary = variationFor(song, this.pass);
+      const fillFrom = song.length - song.stepsPerBar / 2;
       for (const tr of song.tracks) {
         const s = this.step % tr.length;
-        for (const ev of tr.events) if (ev.step === s) this.playEvent(tr, ev, this.nextTime, song.stepDur);
+        if (vary && tr.inst === 'drums' && this.step >= fillFrom) {
+          this.playEvent(tr, FILL_EVENTS[this.step - fillFrom], this.nextTime, song.stepDur);
+          continue;
+        }
+        for (const ev of tr.byStep[s]) {
+          if (vary && ev.bounce) {
+            this.playEvent(tr, ev.bounce[0], this.nextTime, song.stepDur);
+            this.playEvent(tr, ev.bounce[1], this.nextTime + song.stepDur, song.stepDur);
+            continue;
+          }
+          this.playEvent(tr, ev, this.nextTime, song.stepDur);
+          if (vary && tr.inst === 'lead') {
+            if (!tr.echo) tr.echo = { inst: 'harmony', vol: tr.vol * 0.35 };
+            this.playEvent(tr.echo, ev, this.nextTime + song.stepDur, song.stepDur);
+          }
+        }
       }
       this.step++;
       this.nextTime += song.stepDur;

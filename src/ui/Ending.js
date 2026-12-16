@@ -22,7 +22,7 @@ export class EndingScene {
     this.t = 0;
     this.sparks = [];
     this.nextBurst = 0.3;
-    game.audio.playMusic('title');
+    game.audio.playMusic('ending');
     game.touch.show(false);
     game.touch.showPause(false);
     if (game.art.useTheme) game.art.useTheme('meadow');
