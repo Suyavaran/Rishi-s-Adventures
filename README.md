@@ -59,6 +59,7 @@ npm run dev
 | `npm run test:all` | Unit tests, then build, then browser tests |
 | `npm run validate:levels` | Static checks plus a physics-based reachability check of every level |
 | `npm run difficulty` | Prints each level's difficulty metrics and the per-world difficulty curve |
+| `npm run check:pages` | Checks `dist/` as GitHub Pages serves it: sub-folder paths, install requirements, offline play, saves |
 | `npm run sprites` | Re-extracts Rishi's frames from the sprite sheet into the atlas |
 | `npm run icons` | Re-generates the app icons |
 
@@ -298,31 +299,92 @@ World 4 dips a little because 4-1 teaches swimming, which these measures
 don't count. The scores are a guide for comparing levels, not a measure of
 how hard a level feels: that needs play-testing.
 
+## Publishing on GitHub Pages
+
+The game's address will be **https://suyavaran.github.io/Rishi-s-Adventures/**.
+The repository is public, and so is a GitHub Pages site.
+
+`.github/workflows/pages.yml` builds and tests every push to `main` and every
+pull request. **It deploys only when started by hand with "deploy" ticked.**
+Before uploading, it runs the level validator, the unit tests, the browser
+tests and `npm run check:pages`. If any of them fails, nothing is published.
+
+By default, GitHub lets only the default branch (`main`) deploy to Pages.
+That rule belongs to the `github-pages` environment. So the work must be merged
+into `main` first.
+
+1. Merge the development branch into `main`, through a pull request.
+2. In the repository on github.com, go to **Settings → Pages**. Under
+   **Build and deployment**, set **Source** to **GitHub Actions**. This is
+   needed only once.
+3. Go to **Actions → "Build, test and deploy (manual)" → Run workflow**.
+   Choose the branch **main**, tick **deploy**, then click **Run workflow**.
+4. Wait for both jobs to turn green. The browser tests take about 6
+   minutes on a computer, so expect around 10 minutes in all. The
+   **deploy** job shows the site's address.
+
+To publish an update later, merge it into `main` and repeat step 3.
+Installed copies update themselves (see below).
+
+### Checking the build before publishing
+
+```bash
+npm run build
+```
+
+```bash
+npm run check:pages
+```
+
+`check:pages` serves `dist/` from a sub-folder, the way GitHub Pages does,
+with 404 for anything outside it. Headless Chromium then checks these
+things:
+
+* Every file loads from inside the sub-folder.
+* The install requirements:
+  * the manifest's name, short name (15 characters at most), standalone
+    display, landscape orientation, start URL and scope
+  * icons at 192, 512 and 180 px, and that they really are those sizes
+  * the Apple meta tags
+* The service worker's scope covers the sub-folder, and it caches every
+  file.
+* The game loads offline and makes no network requests: CONTINUE and a
+  World 8 level both play.
+* A save made online is still there after the offline reload.
+
+It runs on a computer in Chromium, so it can't check Safari, HTTPS or the
+real github.io address.
+
 ## Installing on iPhone
 
-1. Host the `dist/` folder over HTTPS (for example, GitHub Pages; see below).
-   Service workers do not run over plain `http://` except on `localhost`, so
-   a LAN address such as `http://192.168.x.x:4173` will load but not install
-   for offline use.
-2. Open the URL in **Safari** (not an in-app browser).
-3. Wait for the title screen footer to say **OFFLINE READY**.
-4. Tap **Share**, then **Add to Home Screen**, then **Add**.
-5. Launch it from the Home Screen icon. It runs full screen in landscape and
-   works in Airplane Mode.
+1. On the iPhone, open
+   **https://suyavaran.github.io/Rishi-s-Adventures/** in **Safari**. Other
+   browsers and in-app browsers (Mail, Messages previews) can't add it to
+   the Home Screen as an app.
+2. Wait until the footer of the title screen says **OFFLINE READY**. This
+   takes a few seconds, and means every file is stored on the phone.
+3. Tap **Share** (the square with an arrow), then **Add to Home Screen**,
+   then **Add**.
+4. Start the game from the new **Rishi Adventure** icon. It runs full
+   screen in landscape and works with no connection (Airplane Mode).
 
-## GitHub Pages
+**Updates:** when a new version is published, the installed game fetches it
+the next time it is opened online. The new version starts on the launch
+after that. Saves are kept.
 
-`.github/workflows/pages.yml` builds and tests on every push to `main` and on
-pull requests. **It never deploys automatically.** To publish:
+**Saves on iPhone:**
 
-1. In the repository, go to **Settings → Pages** and set **Source** to
-   **GitHub Actions**.
-2. Go to **Actions → "Build, test and deploy (manual)" → Run workflow**, tick
-   **deploy**, then run it.
-
-All paths are relative (`base: './'`), so the game works from
-`https://<user>.github.io/<repo>/`. Note that GitHub Pages sites are public
-even when the repository is private (unless you have an Enterprise plan).
+* Saves stay on the phone. Each web address has its own storage, so saves
+  from another address (for example a test copy on a computer) do not carry
+  over. Use **EXPORT BACKUP** there and **IMPORT BACKUP** here.
+* The Home Screen app and a Safari tab keep **separate** saves on iPhone.
+  Play from the Home Screen icon. To move progress from a Safari tab into
+  the app, export a backup in Safari and import it in the app.
+* Deleting the Home Screen icon deletes its saves. iOS may also clear the
+  data of a web app that hasn't been opened for several weeks. Export a
+  backup now and then (see [Saves and backups](#saves-and-backups)).
+* Saves and backup files from earlier versions of the game load in this one.
+  Unit tests check saves made by the Phase 1 and Phase 4 versions.
 
 ## Saves and backups
 
@@ -550,7 +612,7 @@ The phases follow the project specification.
 | **3 (done)** | World 1 complete: 1-3 and 1-4, thorns, canopies, boss gates, the Thornhorn boss with arena, health bar and boss music, world-clear screen, world medals, World 2 unlock |
 | **4 (done)** | Worlds 2–8 (28 levels) with their own tilesets, backgrounds and music; swimming, currents, quicksand, ice, wind, lava, vines, bouncy mushrooms, clouds, falling rocks and icicles; traps; 6 new enemies; 7 new bosses; the ending; tests |
 | **5 (done)** | Polish: squash and stretch, breathing and idle animation, hit-stop, particles for each mechanic, HUD animation, fades and iris; music variations, map and ending tunes, stereo, room echo, pause muffle, new sounds; themed world map, pause info, RESTART LEVEL, scrolling settings with assist mode, screen shake, flashing, effects quality and FPS display; performance work; difficulty metrics and level tuning; tests |
-| 6 | iPhone deployment and checks on a real device |
+| **6 (prepared)** | GitHub Pages workflow with a pre-publish check (`npm run check:pages`), install requirements and offline caching checked under a sub-folder, save compatibility tests for old saves and backups, installation instructions. Publishing needs the steps in [Publishing on GitHub Pages](#publishing-on-github-pages). The checks on a real iPhone are still to do. |
 
 **Known limitations:**
 

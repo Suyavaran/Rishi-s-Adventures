@@ -14,6 +14,7 @@
     "test:all": "npm run test && npm run build && npm run test:e2e",
     "validate:levels": "node tools/validate-levels.mjs",
     "difficulty": "node tools/difficulty.mjs",
+    "check:pages": "node tools/check-pages.mjs",
     "sprites": "python3 tools/extract_sprites.py",
     "icons": "python3 tools/make_icons.py"
   },
