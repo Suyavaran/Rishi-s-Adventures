@@ -1,6 +1,7 @@
 import { PLAYER_PHYSICS as P } from '../engine/constants.js';
 import { approach, sign } from '../engine/Physics.js';
 import { moveBody } from '../engine/Collision.js';
+import { T, LIQUID } from '../engine/Tiles.js';
 
 /**
  * Rishi - the player. Pure simulation (no rendering, no DOM).
@@ -70,6 +71,16 @@ export class Rishi {
     this.flutterT = 0;
     this.fireCooldown = 0;
 
+    // Phase 4 environments
+    this.swimming = false;
+    this.climbing = false;
+    this.grabT = 0;
+    this.freeRise = false;
+    this.inSand = false;
+    this.onIce = false;
+    this.windX = 0; // set by the level (gusts)
+    this.flow = 0;
+
     this.dead = false;
     this.victory = false;
     this.frozen = false;
@@ -107,7 +118,28 @@ export class Rishi {
     if (this.flutterT > 0) this.flutterT = Math.max(0, this.flutterT - dt);
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
 
+    if (this.grabT > 0) this.grabT = Math.max(0, this.grabT - dt);
+
     if (this.frozen) return;
+
+    // ---- environment: water, vines, quicksand, ice
+    const env = this.sense(map);
+    this.inSand = env.sand;
+    if (env.water) {
+      if (this.climbing) this.climbing = false;
+      this.updateSwim(dt, c, map, events, platforms, env);
+      return;
+    }
+    if (this.swimming) this.swimming = false;
+    if (this.climbing) {
+      this.updateClimb(dt, c, map, events, platforms, env);
+      return;
+    }
+    if (env.vine && this.grabT === 0 && ((!this.onGround && (c.up || (c.jump && this.vy > -120))) || (this.onGround && c.up))) {
+      this.startClimb(env.vineTx, events);
+      this.updateClimb(dt, c, map, events, platforms, env);
+      return;
+    }
 
     // ---- spark projectile (RUN button press, like a throw) ----
     if (c.runPressed && this.power === 'spark' && this.fireCooldown === 0) {
@@ -127,6 +159,11 @@ export class Rishi {
 
     const dir = (c.right ? 1 : 0) - (c.left ? 1 : 0);
     let maxSpeed = (c.run ? P.runSpeed : P.walkSpeed) * this.speedMul;
+    if (env.sand) maxSpeed *= P.sandSpeed;
+    const ice = this.onGround && env.ice;
+    this.onIce = ice;
+    const accelMul = ice ? P.iceAccel : 1;
+    const fricMul = ice ? P.iceFriction : 1;
     // Uphill is a little slower (gentle slopes less so than steep ones).
     if (this.onGround && this.slope && dir !== 0 && this.slope * dir < 0) maxSpeed *= 1 - P.uphillPenalty * Math.abs(this.slope);
 
@@ -136,7 +173,7 @@ export class Rishi {
       if (dir !== 0) {
         if (this.vx !== 0 && sign(this.vx) !== dir) {
           // reversing: skid
-          this.vx = approach(this.vx, 0, P.skidDecel * dt);
+          this.vx = approach(this.vx, 0, P.skidDecel * (ice ? P.iceSkid : 1) * dt);
           if (Math.abs(this.vx) > P.skidThreshold) {
             this.skidding = true;
             events && events.push('skid');
@@ -144,13 +181,13 @@ export class Rishi {
           if (this.vx === 0) this.vx = dir * 1;
         } else if (Math.abs(this.vx) > maxSpeed) {
           // over the cap (e.g. released RUN): ease down, don't snap
-          this.vx = approach(this.vx, dir * maxSpeed, P.groundFriction * dt);
+          this.vx = approach(this.vx, dir * maxSpeed, P.groundFriction * fricMul * dt);
         } else {
-          this.vx = approach(this.vx, dir * maxSpeed, P.groundAccel * dt);
+          this.vx = approach(this.vx, dir * maxSpeed, P.groundAccel * accelMul * dt);
         }
         this.facing = dir;
       } else {
-        this.vx = approach(this.vx, 0, P.groundFriction * dt);
+        this.vx = approach(this.vx, 0, P.groundFriction * fricMul * dt);
       }
     } else {
       // Airborne: keep take-off momentum, steer with air acceleration.
@@ -177,9 +214,9 @@ export class Rishi {
     }
 
     // ---- jump start ----
-    if (this.jumpBufferT > 0 && (this.onGround || this.coyoteT > 0)) {
-      const spin = this.bufferedSpin;
-      const base = spin ? P.spinJumpVelocity : P.jumpVelocity;
+    if (this.jumpBufferT > 0 && (this.onGround || this.coyoteT > 0 || env.sand)) {
+      const spin = this.bufferedSpin && !env.sand;
+      const base = env.sand ? P.sandJump : spin ? P.spinJumpVelocity : P.jumpVelocity;
       this.vy = base - P.jumpSpeedBonus * Math.abs(this.vx);
       this.jumping = true;
       this.spinning = spin;
@@ -193,7 +230,8 @@ export class Rishi {
     // ---- gravity (variable jump height) ----
     const held = this.spinning || this.flutterT > 0 ? c.spin || c.jump : c.jump;
     let g;
-    if (this.vy < 0) g = this.jumping && held ? P.gravity : P.gravityCut;
+    if (this.vy >= 0) this.freeRise = false;
+    if (this.vy < 0) g = (this.jumping && held) || this.freeRise ? P.gravity : P.gravityCut;
     else g = P.gravityFall;
     if (this.vy < 0 && !held) this.jumping = false;
     // Golden cape glide: hold JUMP while falling.
@@ -202,6 +240,7 @@ export class Rishi {
     if (this.gliding && !wasGliding) events && events.push('glide');
     const maxFall = this.gliding ? P.capeGlideFall : P.maxFall;
     this.vy = this.vy > maxFall ? Math.max(maxFall, this.vy - P.gravityFall * 2 * dt) : Math.min(this.vy + g * dt, maxFall);
+    if (env.sand && this.vy > P.sandSink) this.vy = P.sandSink;
     if (this.gliding) {
       // keep drifting forward while gliding
       const glideSpeed = Math.max(P.walkSpeed, this.takeoffSpeed);
@@ -210,7 +249,7 @@ export class Rishi {
 
     // ---- move & collide ----
     const fallSpeed = this.vy;
-    moveBody(this, map, dt, { dropThrough: false, platforms });
+    this.moveWithPush(map, dt, platforms, this.windX);
 
     if (this.hitCeiling) {
       this.jumping = false;
@@ -224,6 +263,13 @@ export class Rishi {
       this.flutterUsed = false;
       this.stompChain = 0;
       this.takeoffSpeed = 0;
+      if (!this.riding && this.bounceTileBelow(map)) {
+        // bouncy mushroom: hold JUMP for a big bounce
+        this.launch(c.jump ? P.bounceHeldVelocity : P.bounceVelocity);
+        this.freeRise = !c.jump;
+        events && events.push('bounce');
+        return;
+      }
       if (this.riding && this.riding.spring) {
         // springboard: launch (hold JUMP for the full height)
         const spring = this.riding;
@@ -243,6 +289,141 @@ export class Rishi {
     if (this.onGround) this.runPhase += Math.abs(this.vx) * dt;
   }
 
+  /** What Rishi is in / standing on. */
+  sense(map) {
+    const cx = this.x + this.w / 2;
+    const mid = this.y + this.h * 0.55;
+    const water = map.hasWater ? map.waterAtPx(cx, mid) : LIQUID.NONE;
+    const feetT = map.tileAtPx(cx, this.y + this.h - 2);
+    const midT = map.tileAtPx(cx, mid);
+    const handT = map.tileAtPx(cx, this.y + this.h * 0.4);
+    let ice = false;
+    if (this.onGround && !this.riding) {
+      const fy = this.y + this.h + 1;
+      ice = map.def(Math.floor(this.x / 16), Math.floor(fy / 16)).slippery || map.def(Math.floor((this.x + this.w - 0.01) / 16), Math.floor(fy / 16)).slippery;
+    }
+    return {
+      water,
+      surface: water !== LIQUID.NONE && map.waterAtPx(cx, this.y + 6) === LIQUID.NONE,
+      sand: feetT === T.QUICKSAND || midT === T.QUICKSAND,
+      vine: handT === T.VINE,
+      vineTx: Math.floor(cx / 16),
+      ice: !!ice,
+    };
+  }
+
+  bounceTileBelow(map) {
+    const fy = Math.floor((this.y + this.h + 1) / 16);
+    return map.def(Math.floor((this.x + 2) / 16), fy).bounce || map.def(Math.floor((this.x + this.w - 2) / 16), fy).bounce;
+  }
+
+  /** moveBody with an extra push (wind, water current) on top of vx. */
+  moveWithPush(map, dt, platforms, push) {
+    if (!push) {
+      moveBody(this, map, dt, { dropThrough: false, platforms });
+      return;
+    }
+    this.vx += push;
+    moveBody(this, map, dt, { dropThrough: false, platforms });
+    if (this.hitWall) this.vx = 0;
+    else this.vx -= push;
+  }
+
+  updateSwim(dt, c, map, events, platforms, env) {
+    if (!this.swimming) {
+      this.swimming = true;
+      this.jumping = false;
+      this.spinning = false;
+      this.gliding = false;
+      this.flutterUsed = false;
+      events && events.push('splash');
+    }
+    const dir = (c.right ? 1 : 0) - (c.left ? 1 : 0);
+    const maxS = (c.run ? P.swimRunSpeed : P.swimSpeed) * this.speedMul;
+    this.vx = approach(this.vx, dir * maxS, (dir ? P.swimAccel : P.swimAccel * 0.6) * dt);
+    if (dir) this.facing = dir;
+    if (c.jumpPressed || c.spinPressed) {
+      if (env.surface) {
+        // leap out of the water
+        this.vy = P.swimExitJump;
+        this.jumping = true;
+        this.takeoffSpeed = Math.abs(this.vx);
+        events && events.push('jump');
+      } else {
+        this.vy = Math.min(this.vy, 0) + P.swimStroke;
+        if (this.vy < P.swimStroke * 1.15) this.vy = P.swimStroke * 1.15;
+        this.flutterT = 0.25;
+        events && events.push('swim');
+      }
+    }
+    const sink = c.down ? P.swimDiveSink : P.swimMaxSink;
+    if (this.vy > sink) this.vy = approach(this.vy, sink, 900 * dt);
+    else this.vy = Math.min(this.vy + P.swimGravity * dt, sink);
+    let push = this.windX;
+    const fl = env.water;
+    if (fl === LIQUID.LEFT) push -= P.currentSpeed;
+    else if (fl === LIQUID.RIGHT) push += P.currentSpeed;
+    else if (fl === LIQUID.UP) this.vy = Math.max(this.vy - 520 * dt, -110);
+    else if (fl === LIQUID.DOWN) this.vy = Math.min(this.vy + 300 * dt, 120);
+    this.flow = push;
+    this.moveWithPush(map, dt, platforms, push);
+    if (this.justLanded) this.jumping = false;
+    if (this.onGround) this.runPhase += Math.abs(this.vx) * dt;
+  }
+
+  startClimb(tx, events) {
+    this.climbing = true;
+    this.jumping = false;
+    this.spinning = false;
+    this.gliding = false;
+    this.flutterUsed = false;
+    this.vx = 0;
+    this.vy = 0;
+    this.x = tx * 16 + 8 - this.w / 2;
+    events && events.push('climb');
+  }
+
+  updateClimb(dt, c, map, events, platforms, env) {
+    const dir = (c.right ? 1 : 0) - (c.left ? 1 : 0);
+    if (!env.vine && !this.vineBelowHands(map)) {
+      this.climbing = false;
+      return;
+    }
+    if (dir) this.facing = dir;
+    if ((c.jumpPressed && dir) || c.spinPressed) {
+      // leap off sideways (JUMP + direction) or let go (SPIN)
+      this.climbing = false;
+      this.grabT = 0.3;
+      if (c.jumpPressed) {
+        this.vy = P.climbLeap;
+        this.vx = dir * P.walkSpeed;
+        this.jumping = true;
+        this.takeoffSpeed = P.walkSpeed;
+        events && events.push('jump');
+      } else this.vy = 0;
+      return;
+    }
+    const up = c.up || c.jump;
+    const down = c.down;
+    this.vy = up ? -P.climbUp : down ? P.climbDown : 0;
+    this.vx = 0;
+    if (dir && map.tileAtPx(this.x + this.w / 2 + dir * 16, this.y + this.h * 0.4) === T.VINE) this.vx = dir * P.climbShimmy;
+    const y0 = this.y;
+    const x0 = this.x;
+    moveBody(this, map, dt, { dropThrough: false, platforms, noSnap: true });
+    // never climb past the top of the vine
+    if (map.tileAtPx(this.x + this.w / 2, this.y + this.h * 0.4) !== T.VINE) {
+      if (this.vy < 0) this.y = y0;
+      if (this.vx !== 0) this.x = x0;
+    }
+    if (this.onGround && down) this.climbing = false;
+    this.runPhase += Math.abs(this.vy) * dt;
+  }
+
+  vineBelowHands(map) {
+    return map.tileAtPx(this.x + this.w / 2, this.y + this.h * 0.4 + 2) === T.VINE;
+  }
+
   /** Launched upward (springboard). Holding JUMP keeps the full height. */
   launch(vy) {
     this.vy = vy;
@@ -252,6 +433,7 @@ export class Rishi {
     this.riding = null;
     this.coyoteT = 0;
     this.flutterUsed = false;
+    this.climbing = false;
     this.takeoffSpeed = Math.abs(this.vx);
   }
 
@@ -347,6 +529,11 @@ export class Rishi {
       flip = false;
     } else if (this.victory) {
       frame = this.onGround ? 'victory' : 'rise';
+    } else if (this.climbing) {
+      frame = Math.floor(this.runPhase / 8) % 2 ? 'rise' : 'jump';
+      flip = Math.floor(this.runPhase / 8) % 2 === 1;
+    } else if (this.swimming && !this.onGround) {
+      frame = this.flutterT > 0 ? 'rise' : Math.floor(this.animTime * 3) % 2 ? 'jump' : 'fall';
     } else if (this.gliding) {
       frame = 'glide';
     } else if (this.throwT > 0) {

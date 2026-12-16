@@ -25,6 +25,15 @@ import { Rishi } from '../entities/Rishi.js';
  *    discarded (it would hurt Rishi);
  *  - boss gates are treated as open (the boss has been beaten), and the
  *    analysis reports whether the boss arena itself can be reached.
+ * Phase 4 terrain:
+ *  - water: every water cell Rishi can swim to is a node; from it he sinks,
+ *    strokes slowly or quickly, and leaps out at the surface;
+ *  - vines: every vine cell he can grab is a node; from it he climbs up or
+ *    down, leaps off either side or lets go;
+ *  - bouncy mushrooms are never stood on (they launch him), and moves that
+ *    hold JUMP the whole time are added so big bounces are tried;
+ *  - lava and quicksand are avoided like thorns; ice uses the real physics;
+ *  - wind is ignored: gusts always have calm gaps.
  * Power-ups are NOT assumed (no cape gliding), so every result holds for
  * plain Rishi.
  *
@@ -33,7 +42,7 @@ import { Rishi } from '../entities/Rishi.js';
  *           hasBoss, reachedArena }
  */
 export function analyzeReachability(level, options = {}) {
-  const map = TileMap.fromRows(level.rows, level.legend || {});
+  const map = TileMap.fromLevel(level);
   // assume the boss is beaten: closed gates are open
   for (let i = 0; i < map.data.length; i++) if (map.data[i] === T.GATE) map.data[i] = T.EMPTY;
   const isThorn = (tx, ty) => map.get(tx, ty) === T.THORNS;
@@ -53,7 +62,8 @@ export function analyzeReachability(level, options = {}) {
     for (let tx = 0; tx < map.width; tx++) {
       if (map.isSolid(tx, ty) || map.isSolid(tx, ty - 1)) continue;
       const onSlope = map.isSlope(tx, ty);
-      const above = map.isStandable(tx, ty + 1) && !map.isSlope(tx, ty + 1) && !isThorn(tx, ty + 1);
+      const below = map.get(tx, ty + 1);
+      const above = map.isStandable(tx, ty + 1) && !map.isSlope(tx, ty + 1) && !isThorn(tx, ty + 1) && below !== T.BOUNCE;
       if (onSlope || above) standable.add(tkey(tx, ty));
     }
   }
@@ -113,7 +123,8 @@ export function analyzeReachability(level, options = {}) {
   const visited = new Set();
   const visitedTiles = new Set();
   const queue = [];
-  const keyOf = (n) => (n.kind === 't' ? `t${n.tx},${n.ty}` : n.kind === 'p' ? `p${n.pi}.${n.si}.${n.col}` : `s${n.idx}`);
+  const keyOf = (n) =>
+    n.kind === 't' || n.kind === 'w' || n.kind === 'v' ? `${n.kind}${n.tx},${n.ty}` : n.kind === 'p' ? `p${n.pi}.${n.si}.${n.col}` : `s${n.idx}`;
   const push = (n) => {
     const k = keyOf(n);
     if (visited.has(k)) return;
@@ -148,12 +159,13 @@ export function analyzeReachability(level, options = {}) {
     return c;
   };
 
-  const touchesThorns = (p) => {
+  const BAD = new Set([T.THORNS, T.LAVA, T.QUICKSAND]);
+  const touchesHazard = (p) => {
     const x0 = Math.floor((p.x - 1) / TILE);
     const x1 = Math.floor((p.x + p.w + 1) / TILE);
     const y0 = Math.floor((p.y - 1) / TILE);
     const y1 = Math.floor((p.y + p.h + 1) / TILE);
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (isThorn(tx, ty)) return true;
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (BAD.has(map.get(tx, ty))) return true;
     return false;
   };
   const overlap = (p, r) => p.x < r.x + r.w && p.x + p.w > r.x && p.y < r.y + r.h && p.y + p.h > r.y;
@@ -177,24 +189,41 @@ export function analyzeReachability(level, options = {}) {
     return null;
   };
 
-  const simulate = (start, dir, holdFrames, startSpeed, spin) => {
-    const at = standAt(start);
+  /** Put the simulated Rishi on node n (standing, swimming or climbing). */
+  const place = (n) => {
+    if (n.kind === 'w') {
+      player.reset((n.tx + 0.5) * TILE - P.width / 2, (n.ty + 1) * TILE - P.height);
+      player.swimming = true;
+      return;
+    }
+    if (n.kind === 'v') {
+      player.reset((n.tx + 0.5) * TILE - P.width / 2, n.ty * TILE + 8 - P.height * 0.4);
+      player.climbing = true;
+      return;
+    }
+    const at = standAt(n);
     player.reset(at.x - P.width / 2, at.y - P.height);
     player.onGround = true;
-    player.vx = dir * startSpeed;
-    const fromSpring = start.kind === 's';
-    if (fromSpring) player.launch(P.springVelocity);
-    const run = startSpeed > P.walkSpeed || options.alwaysRun;
+  };
+  const handCell = (p) => ({ kind: 'v', tx: Math.floor(p.cx / TILE), ty: Math.floor((p.y + p.h * 0.4) / TILE) });
+  const waterCell = (p) => ({ kind: 'w', tx: Math.floor(p.cx / TILE), ty: Math.floor((p.bottom - 1) / TILE) });
+
+  /**
+   * Run the real physics from node `start` with controls from ctl(f).
+   * o.vx       start speed;  o.spring: start with a spring launch
+   * o.walkOnly the move is a plain walk (may end on the start node's neighbours)
+   * o.climbF   frames of climbing before a climbing Rishi becomes a vine node
+   * o.swimF    frames of swimming before a swimming Rishi becomes a water node
+   */
+  const simulate = (start, ctl, o = {}) => {
+    place(start);
+    if (o.vx) player.vx = o.vx;
+    if (o.spring) player.launch(P.springVelocity);
     const startKey = keyOf(start);
-    const walkOnly = holdFrames === 0 && !fromSpring;
-    for (let f = 0; f < 300; f++) {
-      controls.left = dir < 0;
-      controls.right = dir > 0;
-      controls.run = run;
-      controls.jumpPressed = !walkOnly && !fromSpring && f === 0 && !spin;
-      controls.spinPressed = !walkOnly && !fromSpring && f === 0 && spin;
-      controls.jump = !walkOnly && !spin && f < holdFrames;
-      controls.spin = !walkOnly && spin && f < holdFrames;
+    const climbF = o.climbF ?? 1;
+    const swimF = o.swimF ?? 2;
+    for (let f = 0; f < (o.frames ?? 300); f++) {
+      ctl(f, controls);
       events.length = 0;
       player.update(FIXED_DT, controls, map, events, proxies);
 
@@ -213,23 +242,56 @@ export function analyzeReachability(level, options = {}) {
       for (const r of cpRects) if (overlap(player, r)) reachedCheckpoints.add(r.id);
 
       if (player.y > map.pixelHeight) return; // fell in a pit
-      if (touchesThorns(player)) return; // would get hurt
+      if (touchesHazard(player)) return; // would get hurt (or worse)
       if (arenaTrigger !== null && player.cx >= arenaTrigger) reachedArena = true;
       if (events.includes('spring')) {
-        const s = springs.find((q) => Math.abs(q.x + TILE / 2 - player.cx) < TILE);
-        if (s) push({ kind: 's', idx: s.idx });
+        const sp = springs.find((q) => Math.abs(q.x + TILE / 2 - player.cx) < TILE);
+        if (sp) push({ kind: 's', idx: sp.idx });
+        return;
+      }
+      if (player.climbing && f + 1 >= climbF) {
+        const n = handCell(player);
+        if (keyOf(n) !== startKey) push(n);
+        return;
+      }
+      if (player.swimming && !player.onGround && f + 1 >= swimF) {
+        const n = waterCell(player);
+        if (keyOf(n) !== startKey) push(n);
         return;
       }
       if (f > 0 && player.onGround) {
         const node = supportNode(player);
-        if (node && (!walkOnly || keyOf(node) !== startKey)) {
+        if (node && (!o.walkOnly || keyOf(node) !== startKey)) {
           push(node);
           return;
         }
-        if (!walkOnly && !node) return;
+        if (!o.walkOnly && !node) return;
       }
     }
   };
+
+  const set = (c, dir, run, jump, jumpPressed, spin, spinPressed, down = false, up = false) => {
+    c.left = dir < 0;
+    c.right = dir > 0;
+    c.run = run;
+    c.jump = jump;
+    c.jumpPressed = jumpPressed;
+    c.spin = spin;
+    c.spinPressed = spinPressed;
+    c.down = down;
+    c.up = up;
+  };
+  /** A ground move: walk off, or (spin) jump holding the button `hold` frames. */
+  const groundMove = (n, dir, hold, speed, spin) => {
+    const run = speed > P.walkSpeed || !!options.alwaysRun;
+    const walk = hold === 0;
+    simulate(
+      n,
+      (f, c) => set(c, dir, run, !walk && !spin && f < hold, !walk && !spin && f === 0, !walk && spin && f < hold, !walk && spin && f === 0),
+      { vx: dir * speed, walkOnly: walk },
+    );
+  };
+  const hasBounce = map.data.some((id) => id === T.BOUNCE);
 
   while (queue.length && visited.size < maxNodes) {
     const n = queue.shift();
@@ -245,7 +307,27 @@ export function analyzeReachability(level, options = {}) {
     }
     if (n.kind === 's') {
       for (const dir of [-1, 0, 1]) {
-        for (const hold of [0, 12, 300]) simulate(n, dir, hold, dir ? P.walkSpeed : 0, false);
+        for (const hold of [0, 12, 300]) simulate(n, (f, c) => set(c, dir, false, f < hold, false, false, false), { vx: dir ? P.walkSpeed : 0, spring: true });
+      }
+      continue;
+    }
+    if (n.kind === 'w') {
+      // swimming: sink, slow strokes, fast strokes; and leap out at the surface
+      for (const dir of [-1, 0, 1]) {
+        simulate(n, (f, c) => set(c, dir, true, false, false, false, false), { swimF: 20 });
+        simulate(n, (f, c) => set(c, dir, true, true, f % 20 === 0, false, false), { swimF: 20 });
+        simulate(n, (f, c) => set(c, dir, true, true, f % 9 === 0, false, false), { swimF: 20 });
+        simulate(n, (f, c) => set(c, dir, true, f < 40, f === 0, false, false), { swimF: 30 });
+      }
+      continue;
+    }
+    if (n.kind === 'v') {
+      // climbing: up, down, leap off either side, let go
+      simulate(n, (f, c) => set(c, 0, false, true, false, false, false), { climbF: 18 });
+      simulate(n, (f, c) => set(c, 0, false, false, false, false, false, true), { climbF: 12 });
+      for (const dir of [-1, 1]) {
+        for (const hold of [8, 40]) simulate(n, (f, c) => set(c, dir, false, f < hold, f === 0, false, false), { climbF: 1 });
+        simulate(n, (f, c) => set(c, f < 2 ? 0 : dir, false, false, false, false, f === 0), { climbF: 1 });
       }
       continue;
     }
@@ -254,13 +336,16 @@ export function analyzeReachability(level, options = {}) {
       const speeds = [0];
       if (rw >= 2) speeds.push(P.walkSpeed);
       if (rw >= 5) speeds.push(P.runSpeed);
-      simulate(n, dir, 0, speeds[speeds.length - 1], false); // walk / run off
-      for (const s of speeds) {
-        for (const hold of [4, 10, 40]) simulate(n, dir, hold, s, false);
+      const top = speeds[speeds.length - 1];
+      groundMove(n, dir, 0, top, false); // walk / run off
+      for (const sp of speeds) {
+        for (const hold of [4, 10, 40]) groundMove(n, dir, hold, sp, false);
       }
-      simulate(n, dir, 40, speeds[speeds.length - 1], true);
+      groundMove(n, dir, 40, top, true);
+      if (hasBounce) groundMove(n, dir, 300, top, false);
     }
-    simulate(n, 0, 40, 0, false);
+    groundMove(n, 0, 40, 0, false);
+    if (hasBounce) groundMove(n, 0, 300, 0, false);
   }
 
   const unreachedCoins = [...coinTiles]

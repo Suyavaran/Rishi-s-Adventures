@@ -34,6 +34,14 @@ export const T = Object.freeze({
   TRUNK: 27, // 't' tree trunk: scenery only (not solid)
   GATE: 28, // '|' boss gate: solid until the boss is beaten
   GATE_OPEN: 29, // '!' raised boss gate: open until the boss fight starts
+  // Phase 4
+  ICE: 30, // 'k' ice block: solid and slippery
+  QUICKSAND: 31, // 'q' quicksand: Rishi sinks slowly; sinking under is fatal
+  LAVA: 32, // 'v' lava: fatal on touch
+  VINE: 33, // 'V' climbable vine (not solid)
+  BOUNCE: 34, // 'm' bouncy mushroom cap: solid, launches Rishi up
+  CLOUD: 35, // 'n' cloud: one-way platform
+  CRYSTAL: 36, // 'K' crystal block: solid (cave scenery)
 });
 
 /**
@@ -49,6 +57,11 @@ export const T = Object.freeze({
  *              only; the tile under a slope should be ground.
  * fake       - drawn like ground but not solid (secret passages)
  * hazard     - hurts Rishi when he touches it (thorns)
+ * slippery   - low-friction floor (ice)
+ * sink       - Rishi sinks into it slowly (quicksand)
+ * lethal     - touching it loses a life at once (lava)
+ * climb      - Rishi can climb it (vines)
+ * bounce     - launches Rishi upward when he lands on it
  * gate       - boss-arena gate: 'closed' opens when the boss is defeated,
  *              'open' closes when the fight starts
  */
@@ -83,7 +96,21 @@ export const TILE_DEFS = {
   [T.TRUNK]: { name: 'trunk', char: 't' },
   [T.GATE]: { name: 'gate', char: '|', solid: true, gate: 'closed' },
   [T.GATE_OPEN]: { name: 'gate-open', char: '!', gate: 'open' },
+  [T.ICE]: { name: 'ice', char: 'k', solid: true, slippery: true },
+  [T.QUICKSAND]: { name: 'quicksand', char: 'q', sink: true },
+  [T.LAVA]: { name: 'lava', char: 'v', lethal: true },
+  [T.VINE]: { name: 'vine', char: 'V', climb: true },
+  [T.BOUNCE]: { name: 'bounce', char: 'm', solid: true, bounce: true },
+  [T.CLOUD]: { name: 'cloud', char: 'n', oneWay: true },
+  [T.CRYSTAL]: { name: 'crystal', char: 'K', solid: true },
 };
+
+/**
+ * Water is a separate layer (level JSON `water: [{x, y, w, h, flow}]`), so
+ * coins and other tiles can sit inside it. Layer values:
+ */
+export const LIQUID = Object.freeze({ NONE: 0, STILL: 1, LEFT: 2, RIGHT: 3, UP: 4, DOWN: 5 });
+export const FLOW_NAMES = { left: LIQUID.LEFT, right: LIQUID.RIGHT, up: LIQUID.UP, down: LIQUID.DOWN };
 
 /** Surface y (world px) of slope tile (tx, ty) at world x, or null. */
 export function slopeSurface(def, tx, ty, x, tile) {

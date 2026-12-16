@@ -9,6 +9,7 @@ import { PowerUp } from '../entities/PowerUp.js';
 import { Platform, Spring } from '../entities/Platform.js';
 import { Projectile } from '../entities/Projectile.js';
 import { Boss } from '../entities/Boss.js';
+import { Trap } from '../entities/Trap.js';
 
 const ENEMY_ACTIVATE_RANGE = 340;
 const DEATH_TIME = 2.4;
@@ -34,7 +35,7 @@ export class LevelState {
   constructor(levelData, opts = {}) {
     this.data = levelData;
     this.id = levelData.id;
-    this.map = TileMap.fromRows(levelData.rows, levelData.legend || {});
+    this.map = TileMap.fromLevel(levelData);
     this.stats = opts.stats || { coins: 0, score: 0, lives: 5 };
     this.events = [];
     this.status = 'playing';
@@ -50,6 +51,7 @@ export class LevelState {
     this.springs = [];
     this.projectiles = [];
     this.portals = [];
+    this.traps = [];
     this.goal = null;
     this.spawn = null;
     this.boss = null;
@@ -103,6 +105,9 @@ export class LevelState {
         case 'boss':
           this.bossDef = e;
           break;
+        case 'trap':
+          this.traps.push(new Trap(e));
+          break;
         default:
           break;
       }
@@ -116,7 +121,7 @@ export class LevelState {
       this.boss = new Boss(this.bossDef.kind, this.bossDef.x, this.bossDef.y, this.arena);
       this.bossFight = 'idle';
     }
-    this.solids = [...this.platforms, ...this.springs];
+    this.solids = [...this.platforms, ...this.springs, ...this.traps.filter((t) => t.isCrusher)];
 
     // Camera rooms (tile ranges); the main level is everything else.
     this.rooms = (levelData.rooms || []).map((r) => ({ x0: r.x * TILE, x1: (r.x + r.w) * TILE, bg: r.bg || null, id: r.id || null }));
@@ -202,6 +207,7 @@ export class LevelState {
     // --- platforms & springs, then carry whoever stands on a platform
     for (const pl of this.platforms) pl.update(dt, this.time, p.riding === pl, this.map.pixelHeight);
     for (const s of this.springs) s.update(dt);
+    for (const t of this.traps) t.update(dt, this.map, p);
     const preX = p.x;
     const preY = p.y;
     const r = p.riding;
@@ -212,6 +218,9 @@ export class LevelState {
       if (cdy < 0) moveY(p, this.map, cdy, {});
       else if (cdy > 0) p.y += cdy;
     }
+
+    // --- wind gusts (Frost Mountains): level.wind = {speed, period, duty}
+    p.windX = this.windAt(this.time);
 
     // --- Rishi
     this._pEvents.length = 0;
@@ -231,6 +240,7 @@ export class LevelState {
     }
     if (p.hitCeiling && p.ceilingTile) this.hitBlock(p.ceilingTile.tx, p.ceilingTile.ty);
     this.checkHazards();
+    this.checkTraps();
 
     this.collectCoins();
     this.updateEnemies(dt, controls);
@@ -245,6 +255,45 @@ export class LevelState {
     if (p.y > this.map.pixelHeight + PLAYER_PHYSICS.deathFallMargin && this.status === 'playing') {
       this.killPlayer(true);
     }
+  }
+
+  checkTraps() {
+    const p = this.player;
+    if (p.dead || this.status !== 'playing') return;
+    for (const t of this.traps) {
+      if (t.kind === 'crusher' && t.landed) {
+        t.landed = false;
+        this.emit('crush', t.x + t.w / 2, t.y + t.h);
+      }
+      if (!t.hurts(p)) continue;
+      if (t.kind === 'crusher') {
+        // squeeze Rishi out to the nearer side
+        p.x = p.cx < t.x + t.w / 2 ? t.x - p.w - 1 : t.x + t.w + 1;
+        p.vx = 0;
+      }
+      if (!p.invulnerable) this.hurtPlayer();
+    }
+  }
+
+  /** Wind push (px/s) at time t: gusts blow for `duty` of each period. */
+  windAt(t) {
+    const w = this.data.wind;
+    if (!w) return 0;
+    const ph = (t % w.period) / w.period;
+    const duty = w.duty ?? 0.45;
+    if (ph < 0.12) return 0; // calm, with a warning (see windWarning)
+    if (ph < 0.12 + duty) {
+      const k = Math.min(1, (ph - 0.12) / 0.06, (0.12 + duty - ph) / 0.06);
+      return w.speed * k;
+    }
+    return 0;
+  }
+
+  /** True in the moment before a gust (snow flurries start). */
+  windWarning(t) {
+    const w = this.data.wind;
+    if (!w) return false;
+    return (t % w.period) / w.period < 0.12;
   }
 
   // ------------------------------------------------------------------ blocks
@@ -340,6 +389,28 @@ export class LevelState {
     const p = this.player;
     if (p.dead || this.status !== 'playing') return;
     const map = this.map;
+    // lava: fatal (a few px of grace around the hitbox)
+    {
+      const x0 = Math.floor((p.x + 3) / TILE);
+      const x1 = Math.floor((p.x + p.w - 3) / TILE);
+      const y0 = Math.floor((p.y + 4) / TILE);
+      const y1 = Math.floor((p.y + p.h - 3) / TILE);
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          if (map.get(tx, ty) === T.LAVA) {
+            this.emit('lavaburn', p.cx, p.bottom);
+            this.killPlayer(false);
+            return;
+          }
+        }
+      }
+    }
+    // quicksand: sinking in over his head is fatal
+    if (p.inSand && map.tileAtPx(p.cx, p.y + 3) === T.QUICKSAND) {
+      this.emit('sandsink', p.cx, p.y);
+      this.killPlayer(false);
+      return;
+    }
     const thorn = (tx, ty) => map.get(tx, ty) === T.THORNS;
     const tx0 = Math.floor(p.x / TILE);
     const tx1 = Math.floor((p.x + p.w - 0.01) / TILE);
@@ -478,6 +549,15 @@ export class LevelState {
         if (e.cfg.spiky && !p.spinning) {
           this.hurtPlayer();
           if (!p.dead) p.bounce(false, false);
+          continue;
+        }
+        if (e.cfg.tough && e.mode !== 'bare' && !p.spinning) {
+          // knight: the first stomp knocks the helmet off
+          e.mode = 'bare';
+          e.cfg = { ...e.cfg, speed: e.cfg.speed * 1.9 };
+          this.emit('clank', e.cx, e.y);
+          p.bounce(controls.jump, false);
+          p.y = Math.min(p.y, e.y - p.h);
           continue;
         }
         p.stompChain++;
@@ -634,7 +714,8 @@ export class LevelState {
   spawnProjectile(kind, x, y, vx, vy) {
     const pr = new Projectile(kind, x, y, vx, vy);
     this.projectiles.push(pr);
-    if (kind !== 'wave') this.emit(kind === 'spark' ? 'sparkthrow' : 'throw', x, y);
+    if (kind === 'spark') this.emit('sparkthrow', x, y);
+    else if (kind === 'acorn' || kind === 'sandball' || kind === 'snowball') this.emit('throw', x, y);
     return pr;
   }
 
@@ -652,7 +733,8 @@ export class LevelState {
       if (!pr.alive) continue;
       pr.update(dt, this.map);
       if (!pr.alive) {
-        this.emit(pr.kind === 'acorn' ? 'acornbreak' : 'fizzle', pr.cx, pr.y + pr.h / 2);
+        const brk = pr.kind === 'acorn' || pr.kind === 'sandball' ? 'acornbreak' : pr.kind === 'rock' || pr.kind === 'snowball' ? 'shatter' : 'fizzle';
+        this.emit(brk, pr.cx, pr.y + pr.h / 2);
         continue;
       }
       if (Math.abs(pr.cx - p.cx) > PROJECTILE_RANGE) {
@@ -662,6 +744,11 @@ export class LevelState {
       if (pr.friendly) {
         for (const e of this.enemies) {
           if (!e.alive || e.harmless || !aabbOverlap(pr, e)) continue;
+          if (e.cfg.fireproof || (e.cfg.shield && e.mode !== 'bare')) {
+            pr.alive = false;
+            this.emit('fizzle', pr.cx, pr.y);
+            break;
+          }
           e.defeat(pr.cx);
           this.addScore(SCORE.stompChain[1]);
           this.emit('kick', e.cx, e.y);

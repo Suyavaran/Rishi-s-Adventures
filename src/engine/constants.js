@@ -57,6 +57,29 @@ export const PLAYER_PHYSICS = {
   maxSparks: 2, // projectile power: sparks on screen at once
   sparkCooldown: 0.22,
 
+  // Phase 4 environments
+  swimGravity: 330,
+  swimMaxSink: 75,
+  swimDiveSink: 140,
+  swimStroke: -165,
+  swimSpeed: 80,
+  swimRunSpeed: 110,
+  swimAccel: 420,
+  swimExitJump: -390, // jumping out of the water at the surface
+  currentSpeed: 55,
+  iceAccel: 0.3, // multipliers on ice
+  iceFriction: 0.06,
+  iceSkid: 0.2,
+  sandSpeed: 0.35,
+  sandSink: 26,
+  sandJump: -265,
+  climbUp: 75,
+  climbDown: 100,
+  climbShimmy: 50,
+  climbLeap: -300,
+  bounceVelocity: -360, // a medium bounce even without holding JUMP
+  bounceHeldVelocity: -560,
+
   maxHearts: 3,
   invulnTime: 2.0,
   deathFallMargin: 48,

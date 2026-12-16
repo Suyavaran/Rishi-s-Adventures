@@ -7,11 +7,24 @@ import { moveBody } from '../engine/Collision.js';
  *  acorn - thrown in an arc by nutlings; hurts Rishi, breaks on the ground.
  *  wave  - a shockwave the boss sends along the ground when it lands; it
  *          slides until it hits a wall. Jump over it. Sparks cannot stop it.
+ *  Phase 4 boss attacks:
+ *  rock      - falls from the ceiling and shatters on the ground
+ *  bubble    - drifts slowly (passes through walls); a spark pops it
+ *  fireball  - flies straight; breaks on walls; sparks cannot stop it
+ *  bolt      - lightning: drops straight down fast
+ *  snowball  - rolls along the ground, a little bouncy
+ *  sandball  - lobbed in an arc, breaks on the ground
  */
 export const PROJECTILE_KINDS = {
   spark: { w: 8, h: 8, gravity: 1000, maxFall: 380, bounceVy: -210, life: 1.6, friendly: true },
   acorn: { w: 8, h: 8, gravity: 700, maxFall: 360, bounceVy: 0, life: 3, friendly: false },
   wave: { w: 12, h: 10, gravity: 900, maxFall: 400, bounceVy: 0, life: 3.5, friendly: false, slides: true, sturdy: true },
+  rock: { w: 12, h: 12, gravity: 700, maxFall: 330, bounceVy: 0, life: 4, friendly: false, sturdy: true },
+  bubble: { w: 12, h: 12, gravity: 0, maxFall: 0, bounceVy: 0, life: 4.5, friendly: false, ghost: true },
+  fireball: { w: 10, h: 10, gravity: 0, maxFall: 0, bounceVy: 0, life: 3, friendly: false, sturdy: true },
+  bolt: { w: 8, h: 16, gravity: 0, maxFall: 600, bounceVy: 0, life: 2, friendly: false, sturdy: true },
+  snowball: { w: 12, h: 12, gravity: 900, maxFall: 400, bounceVy: -120, life: 4, friendly: false, rolls: true },
+  sandball: { w: 10, h: 10, gravity: 650, maxFall: 360, bounceVy: 0, life: 3, friendly: false },
 };
 
 export class Projectile {
@@ -46,7 +59,14 @@ export class Projectile {
     this.t += dt;
     const k = this.cfg;
     const vx = this.vx;
-    this.vy = Math.min(this.vy + k.gravity * dt, k.maxFall);
+    if (k.ghost) {
+      // drifts through everything (bubbles): slowly homes vertically
+      this.x += this.vx * dt;
+      this.y += this.vy * dt + Math.sin(this.t * 6) * 0.4;
+      if (this.t >= k.life) this.alive = false;
+      return;
+    }
+    if (k.gravity) this.vy = Math.min(this.vy + k.gravity * dt, k.maxFall);
     this.onGround = false;
     moveBody(this, map, dt, { cornerCorrection: false, revealHidden: false, noSnap: true });
     if (this.hitWall) {
@@ -57,6 +77,10 @@ export class Projectile {
       if (k.slides) {
         this.vx = vx;
         this.vy = 0;
+      } else if (k.rolls) {
+        this.vx = vx;
+        this.vy = this.bounced ? 0 : k.bounceVy;
+        this.bounced = true;
       } else if (k.bounceVy) {
         this.vy = k.bounceVy;
         this.vx = vx;

@@ -1,5 +1,5 @@
 import { TILE } from './constants.js';
-import { T, TILE_DEFS, CHAR_TO_TILE, slopeSurface } from './Tiles.js';
+import { T, TILE_DEFS, CHAR_TO_TILE, slopeSurface, LIQUID, FLOW_NAMES } from './Tiles.js';
 
 /**
  * Grid of tiles in world space. Columns outside the map are treated as solid
@@ -15,6 +15,46 @@ export class TileMap {
     this.pixelHeight = height * TILE;
     /** Visual bump offsets keyed by tile index -> remaining time. */
     this.bumps = new Map();
+    /** Water layer (see LIQUID). */
+    this.liquid = new Uint8Array(width * height);
+    this.hasWater = false;
+  }
+
+  /** Build the map for a level: tiles + water layer. */
+  static fromLevel(level) {
+    const map = TileMap.fromRows(level.rows, level.legend || {});
+    map.addWater(level.water || []);
+    return map;
+  }
+
+  /** Fill water rectangles (tile units). Solid tiles stay dry. */
+  addWater(rects) {
+    for (const r of rects) {
+      const v = FLOW_NAMES[r.flow] || LIQUID.STILL;
+      for (let ty = r.y; ty < r.y + r.h; ty++) {
+        for (let tx = r.x; tx < r.x + r.w; tx++) {
+          if (!this.inBounds(tx, ty)) continue;
+          this.liquid[ty * this.width + tx] = v;
+          this.hasWater = true;
+        }
+      }
+    }
+  }
+
+  /** Water value at tile (tx, ty). */
+  waterAt(tx, ty) {
+    if (!this.hasWater || !this.inBounds(tx, ty)) return LIQUID.NONE;
+    return this.liquid[ty * this.width + tx];
+  }
+
+  /** Water value at world point (x, y). */
+  waterAtPx(x, y) {
+    return this.waterAt(Math.floor(x / TILE), Math.floor(y / TILE));
+  }
+
+  /** Tile id at world point. */
+  tileAtPx(x, y) {
+    return this.get(Math.floor(x / TILE), Math.floor(y / TILE));
   }
 
   static fromRows(rows, legend = {}) {

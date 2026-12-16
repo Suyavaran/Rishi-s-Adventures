@@ -1,5 +1,6 @@
 import { CHAR_TO_TILE, TILE_DEFS, T } from '../engine/Tiles.js';
 import { ENEMY_KINDS } from '../entities/Enemy.js';
+import { TRAP_KINDS } from '../entities/Trap.js';
 import { PLATFORM_PATHS } from '../entities/Platform.js';
 import { BOSS_KINDS } from '../entities/Boss.js';
 import level_1_1 from '../levels/world1/1-1.json' with { type: 'json' };
@@ -35,9 +36,13 @@ export const LEVELS = {
 };
 
 /** Things a level file may reference, used for "missing asset" validation. */
-export const KNOWN_THEMES = ['meadow'];
-export const KNOWN_MUSIC = ['title', 'meadow', 'ridge', 'grove'];
-export const DECO_KINDS = ['bush', 'bigbush', 'flowers', 'tulips', 'fence', 'tree', 'rock', 'mushrooms'];
+export const KNOWN_THEMES = ['meadow', 'cave', 'desert', 'ocean', 'forest', 'snow', 'sky', 'castle'];
+export const KNOWN_MUSIC = ['title', 'meadow', 'ridge', 'grove', 'cave', 'desert', 'ocean', 'forest', 'snow', 'sky', 'castle', 'underwater', 'fortress'];
+export const DECO_KINDS = [
+  'bush', 'bigbush', 'flowers', 'tulips', 'fence', 'tree', 'rock', 'mushrooms',
+  // Phase 4
+  'crystals', 'stalagmite', 'cactus', 'ruin', 'palm', 'coral', 'seaweed', 'fern', 'glowshroom', 'pine', 'snowbush', 'torch', 'banner', 'cloudpuff',
+];
 
 export function getLevel(id) {
   return LEVELS[id] || null;
@@ -222,13 +227,31 @@ export function validateLevel(level) {
   if (level.arena && bosses.length === 0) err('arena without a boss');
 
   for (const e of ents) {
-    if (!['spawn', 'goal', 'checkpoint', 'enemy', 'deco', 'sign', 'platform', 'spring', 'portal', 'boss'].includes(e.type)) err(`unknown entity type "${e.type}"`);
+    if (!['spawn', 'goal', 'checkpoint', 'enemy', 'deco', 'sign', 'platform', 'spring', 'portal', 'boss', 'trap'].includes(e.type)) err(`unknown entity type "${e.type}"`);
     if (!inBounds(e)) err(`${e.type} out of bounds at ${e.x},${e.y}`);
     if (e.type === 'enemy') {
       if (!ENEMY_KINDS[e.kind]) err(`unknown enemy kind "${e.kind}"`);
       else if (inBounds(e) && solid(e.x, e.y)) err(`enemy ${e.kind} at ${e.x},${e.y} inside solid terrain`);
+      else if (['swooper', 'dropper'].includes(ENEMY_KINDS[e.kind].behavior) && !solid(e.x, e.y - 1)) warn(`${e.kind} at ${e.x},${e.y} should hang under a ceiling`);
+    }
+    if (e.type === 'trap') {
+      if (!TRAP_KINDS.includes(e.kind)) err(`unknown trap kind "${e.kind}"`);
+      if (e.kind === 'lavabubble' && inBounds(e) && at(e.x, e.y) !== T.LAVA) err(`lava bubble at ${e.x},${e.y} must sit in lava`);
+      if (e.kind === 'spinner' && inBounds(e) && !solid(e.x, e.y)) warn(`spinner at ${e.x},${e.y} should turn around a solid block`);
     }
     if (e.type === 'deco' && !DECO_KINDS.includes(e.kind)) err(`unknown deco kind "${e.kind}"`);
+  }
+
+  // Phase 4: water layer and wind
+  for (const r of level.water || []) {
+    if (![r.x, r.y, r.w, r.h].every(Number.isInteger) || r.w < 1 || r.h < 1) err(`bad water rect ${JSON.stringify(r)}`);
+    else if (r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h) err(`water rect leaves the map ${JSON.stringify(r)}`);
+    if (r.flow && !['left', 'right', 'up', 'down'].includes(r.flow)) err(`unknown water flow "${r.flow}"`);
+  }
+  if (level.wind) {
+    const wd = level.wind;
+    if (typeof wd.speed !== 'number' || !(wd.period > 0)) err('wind needs {speed, period}');
+    else if (Math.abs(wd.speed) > 90) warn('wind faster than 90 px/s is very hard to walk against');
   }
 
   // Collision geometry sanity

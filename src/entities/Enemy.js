@@ -18,6 +18,19 @@ import { moveBody } from '../engine/Collision.js';
  *              Rishi when he is near. Stompable.
  *  moundmole - UNDERGROUND: hides under a dirt mound, pops out when Rishi
  *              comes close and then chases him. Stompable once out.
+ *  Phase 4 (worlds 2-8):
+ *  finfish     - UNDERWATER: a round fish swimming back and forth. Stompable.
+ *  jellybell   - UNDERWATER: a jellyfish bobbing up and down. Stinging
+ *                (spiky): only a spin jump, a spark or the star beats it.
+ *  crystalbat  - cave bat: sleeps on the ceiling, swoops at Rishi when he
+ *                passes below, then flies on. Stompable.
+ *  stalactite  - falling rock: shakes, then drops when Rishi walks under it
+ *                and shatters on the ground (icicle in the Frost Mountains).
+ *  emberknight - CASTLE: armoured knight. The first stomp knocks its helmet
+ *                off (it gets faster), the second beats it. Sparks bounce off
+ *                its shield. A spin jump beats it at once.
+ *  flamewisp   - CASTLE: a floating flame. Too hot to stomp (spiky) and
+ *                fireproof (sparks do nothing).
  */
 export const ENEMY_KINDS = {
   grumbug: { w: 14, h: 13, speed: 28, gravity: true, spiky: false, turnAtLedge: false, behavior: 'walker' },
@@ -27,6 +40,12 @@ export const ENEMY_KINDS = {
   shellback: { w: 14, h: 13, speed: 26, gravity: true, spiky: false, turnAtLedge: true, behavior: 'armored', rollSpeed: 250, shellTime: 6 },
   nutling: { w: 14, h: 14, speed: 0, gravity: true, spiky: false, behavior: 'thrower', range: 176, throwEvery: 2.4 },
   moundmole: { w: 14, h: 13, speed: 42, gravity: true, spiky: false, turnAtLedge: true, behavior: 'burrower', triggerRange: 72 },
+  finfish: { w: 14, h: 11, speed: 38, gravity: false, spiky: false, behavior: 'flyer', amp: 5, period: 1.7, range: 48 },
+  jellybell: { w: 14, h: 14, speed: 0, gravity: false, spiky: true, behavior: 'flyer', amp: 26, period: 3.2, range: 0 },
+  crystalbat: { w: 14, h: 10, speed: 85, gravity: false, spiky: false, behavior: 'swooper', triggerRange: 84 },
+  stalactite: { w: 12, h: 16, speed: 0, gravity: false, spiky: true, behavior: 'dropper', triggerRange: 22 },
+  emberknight: { w: 14, h: 16, speed: 26, gravity: true, spiky: false, turnAtLedge: true, behavior: 'walker', tough: true, shield: true },
+  flamewisp: { w: 12, h: 14, speed: 30, gravity: false, spiky: true, fireproof: true, behavior: 'flyer', amp: 18, period: 2.4, range: 44 },
 };
 
 const GRAVITY = 900;
@@ -62,7 +81,12 @@ export class Enemy {
     this.t = (tx * 0.37) % 2.2; // deterministic phase offset
     this.hopT = k.hopEvery ? k.hopEvery * 0.5 : 0;
     // Phase 2 sub-modes
-    this.mode = k.behavior === 'armored' ? 'walk' : k.behavior === 'burrower' ? 'buried' : 'normal';
+    this.mode = k.behavior === 'armored' ? 'walk' : k.behavior === 'burrower' ? 'buried' : k.behavior === 'swooper' || k.behavior === 'dropper' ? 'hang' : 'normal';
+    if (k.behavior === 'swooper' || k.behavior === 'dropper') {
+      // hangs from the ceiling of tile row ty
+      this.y = ty * TILE;
+      this.homeY = this.y;
+    }
     this.modeT = 0;
     this.throwT = k.throwEvery ? k.throwEvery * 0.6 : 0;
     this.windup = 0;
@@ -71,6 +95,11 @@ export class Enemy {
 
   get alive() {
     return this.state === 'alive';
+  }
+
+  /** Shake offset for the drawing of a falling rock about to drop. */
+  get shaking() {
+    return this.mode === 'shake';
   }
 
   get cx() {
@@ -154,6 +183,12 @@ export class Enemy {
         break;
       case 'burrower':
         this.updateBurrower(dt, map, level);
+        break;
+      case 'swooper':
+        this.updateSwooper(dt, map, player);
+        break;
+      case 'dropper':
+        this.updateDropper(dt, map, player, level);
         break;
     }
     if (this.y > map.pixelHeight + 32) this.state = 'gone';
@@ -267,6 +302,56 @@ export class Enemy {
   }
 
   /** Armored enemy: curl up into a still shell (from a stomp). */
+  /** Crystal bat: hang -> swoop down at Rishi -> cruise back up and on. */
+  updateSwooper(dt, map, player) {
+    const c = this.cfg;
+    if (this.mode === 'hang') {
+      if (player && Math.abs(player.cx - this.cx) < c.triggerRange && player.y > this.y) {
+        this.mode = 'swoop';
+        this.dir = player.cx < this.cx ? -1 : 1;
+        this.targetY = Math.min(player.y + player.h * 0.4, this.y + 96);
+      }
+      return;
+    }
+    if (this.mode === 'swoop') {
+      this.vx = this.dir * c.speed;
+      this.vy = 130;
+      if (this.y >= this.targetY) this.mode = 'cruise';
+    } else {
+      this.vx = this.dir * c.speed;
+      this.vy = this.y > this.homeY ? -70 : 0;
+    }
+    moveBody(this, map, dt, { cornerCorrection: false, revealHidden: false });
+    if (this.hitWall) this.dir = -this.hitWall;
+    if (this.mode === 'swoop' && this.onGround) this.mode = 'cruise';
+  }
+
+  /** Stalactite / icicle: hang -> shake -> drop -> shatter on the ground. */
+  updateDropper(dt, map, player, level) {
+    const c = this.cfg;
+    if (this.mode === 'hang') {
+      if (player && Math.abs(player.cx - this.cx) < c.triggerRange + Math.abs(player.vx) * 0.25 && player.y > this.y) {
+        this.mode = 'shake';
+        this.modeT = 0.4;
+      }
+      return;
+    }
+    if (this.mode === 'shake') {
+      this.modeT -= dt;
+      if (this.modeT <= 0) this.mode = 'drop';
+      return;
+    }
+    this.vy = Math.min(this.vy + GRAVITY * dt, MAX_FALL);
+    this.y += this.vy * dt;
+    const ty = Math.floor((this.y + this.h) / TILE);
+    const tx = Math.floor(this.cx / TILE);
+    if (map.isStandable(tx, ty) && this.y + this.h >= ty * TILE) {
+      this.y = ty * TILE - this.h;
+      this.state = 'gone';
+      if (level) level.emit('shatter', this.cx, this.y + this.h);
+    }
+  }
+
   curl() {
     this.mode = 'shell';
     this.modeT = this.cfg.shellTime;
