@@ -443,6 +443,13 @@ export const SKIN_SHIFTS = {
 
 const SKINNABLE = ['grumbug', 'pricklet', 'boingo', 'buzzwing', 'shellback', 'nutling', 'moundmole', 'stalactite', 'crystalbat'];
 
+/** Maps any colour to an ice palette by its lightness (dark ice .. white). */
+function icy(r, g, b) {
+  const l = (Math.max(r, g, b) + Math.min(r, g, b)) / 510;
+  const k = Math.min(1, l * 1.35);
+  return [70 + k * 175, 130 + k * 122, 190 + k * 65];
+}
+
 /** Recoloured copies of the enemy sprites for a world (null for meadow). */
 export function buildSkins(sprites, theme) {
   const sh = SKIN_SHIFTS[theme];
@@ -455,6 +462,8 @@ export function buildSkins(sprites, theme) {
     if (Array.isArray(set)) out[k] = set.map((fr) => ({ left: recolor(fr.left, fn), right: recolor(fr.right, fn) }));
     else if (set.getContext) out[k] = recolor(set, fn);
   }
+  // in the snow, falling rocks are icicles: pale, glassy blue
+  if (theme === 'snow' && sprites.stalactite) out.stalactite = recolor(sprites.stalactite, icy);
   return out;
 }
 
