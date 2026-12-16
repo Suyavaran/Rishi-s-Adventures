@@ -1,4 +1,4 @@
-// Usage: npm run validate:levels
+// Usage: npm run validate:levels [-- filter]   e.g. "-- world2" or "-- 3-2"
 // Runs static validation + physics reachability on every built level.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -7,10 +7,12 @@ import { validateLevel } from '../src/systems/LevelManager.js';
 import { analyzeReachability } from '../src/systems/Reachability.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'levels');
+const filter = process.argv[2] || '';
 let failed = false;
 for (const world of readdirSync(root).sort()) {
   const dir = path.join(root, world);
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+    if (filter && !`${world}/${file}`.includes(filter)) continue;
     const level = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
     const { errors, warnings } = validateLevel(level);
     const t0 = Date.now();

@@ -19,6 +19,7 @@ class Level:
         self.h = h
         self.g = [['.'] * w for _ in range(h)]
         self.ents = []
+        self.water_rects = []   # Phase 4: [{x, y, w, h, flow?}]
 
     # ------------------------------------------------------------- tiles
     def put(self, x, y, ch):
@@ -60,6 +61,26 @@ class Level:
                 if self.g[y][xx] == '.':
                     self.g[y][xx] = 't'
 
+    def fill(self, x0, x1, y0, y1, ch):
+        """Rectangle of one tile char (inclusive bounds)."""
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                self.g[y][x] = ch
+
+    def ceiling(self, x0, x1, bottom, ch='#'):
+        """Solid rock from the top of the map down to row `bottom`."""
+        self.fill(x0, x1, 0, bottom, ch)
+
+    def water(self, x, y, w, h, flow=None):
+        """Water layer rectangle (tiles stay as painted; '.' cells are open water)."""
+        r = {'x': x, 'y': y, 'w': w, 'h': h}
+        if flow:
+            r['flow'] = flow
+        self.water_rects.append(r)
+
+    def arch(self, x0, x1, y, ch='~'):
+        self.hline(x0, x1, y, ch)
+
     # ---------------------------------------------------------- entities
     def E(self, **k):
         self.ents.append(k)
@@ -67,6 +88,8 @@ class Level:
     # -------------------------------------------------------------- save
     def save(self, meta, out):
         level = dict(meta)
+        if self.water_rects:
+            level['water'] = self.water_rects
         level['rows'] = [''.join(r) for r in self.g]
         level['entities'] = self.ents
         os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
@@ -76,7 +99,9 @@ class Level:
             for i, k in enumerate(keys):
                 v = level[k]
                 sep = ',' if i < len(keys) - 1 else ''
-                if k == 'rows':
+                if k == 'water':
+                    f.write('  "water": [\n' + ',\n'.join('    ' + json.dumps(r) for r in v) + '\n  ]' + sep + '\n')
+                elif k == 'rows':
                     f.write('  "rows": [\n' + ',\n'.join('    ' + json.dumps(r) for r in v) + '\n  ]' + sep + '\n')
                 elif k == 'entities':
                     f.write('  "entities": [\n' + ',\n'.join('    ' + json.dumps(e) for e in v) + '\n  ]' + sep + '\n')
@@ -86,4 +111,24 @@ class Level:
 
 
 def default_out(name):
-    return os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'levels', 'world1', name)
+    """src/levels/worldN/<name>, N taken from the level id in the name ("2-3.json" -> world2)."""
+    world = name.split('-')[0]
+    return os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'levels', 'world' + world, name)
+
+
+def boss_arena(L, a0, gt, kind, boss_x=26, ceiling=None, ledges=(), aw=36, pillar_ch='S'):
+    """Standard boss arena from column a0: entrance gate '!' and exit gate '|'
+    (4 tiles tall, standing on the floor whose top row is gt), optional rock
+    ceiling rows 0..ceiling, ledges [(x_offset0, x_offset1, y, ch)].
+    Returns the level's "arena" metadata."""
+    a1 = a0 + aw - 1
+    for x in (a0, a1):
+        L.vline(x, 0, gt - 5, pillar_ch)
+    L.vline(a0, gt - 4, gt - 1, '!')
+    L.vline(a1, gt - 4, gt - 1, '|')
+    if ceiling is not None:
+        L.ceiling(a0, a1, ceiling, pillar_ch)
+    for x0, x1, y, ch in ledges:
+        L.hline(a0 + x0, a0 + x1, y, ch)
+    L.E(type='boss', kind=kind, x=a0 + boss_x, y=gt - 1)
+    return {'x': a0, 'w': aw, 'trigger': a0 + 6}
