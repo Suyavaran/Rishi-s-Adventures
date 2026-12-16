@@ -81,6 +81,24 @@ class Level:
     def arch(self, x0, x1, y, ch='~'):
         self.hline(x0, x1, y, ch)
 
+    def hill(self, x0, top, h, flat, fill='#'):
+        """A dune/hill on ground whose top row is `top`: h rows of '/' up,
+        `flat` tiles of plateau, h rows of '\\' down. Returns the next free x."""
+        x = x0
+        for i in range(h):
+            self.g[top - 1 - i][x] = '/'
+            for yy in range(top - i, self.h):
+                self.g[yy][x] = fill
+            x += 1
+        self.ground(x, x + flat - 1, top - h, ch=fill)
+        x += flat
+        for i in range(h):
+            self.g[top - h + i][x] = '\\'
+            for yy in range(top - h + i + 1, self.h):
+                self.g[yy][x] = fill
+            x += 1
+        return x
+
     # ---------------------------------------------------------- entities
     def E(self, **k):
         self.ents.append(k)

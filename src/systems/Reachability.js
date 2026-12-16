@@ -32,7 +32,9 @@ import { Rishi } from '../entities/Rishi.js';
  *    down, leaps off either side or lets go;
  *  - bouncy mushrooms are never stood on (they launch him), and moves that
  *    hold JUMP the whole time are added so big bounces are tried;
- *  - lava and quicksand are avoided like thorns; ice uses the real physics;
+ *  - lava is avoided like thorns; quicksand only slows him (real physics)
+ *    and is avoided once it would close over his head; ice uses real physics;
+ *  - the run-up before a jump may follow slopes (running down a dune);
  *  - wind is ignored: gusts always have calm gaps.
  * Power-ups are NOT assumed (no cape gliding), so every result holds for
  * plain Rishi.
@@ -151,22 +153,41 @@ export function analyzeReachability(level, options = {}) {
   const runway = (n, dir) => {
     if (n.kind === 'p') return dir > 0 ? n.col : platSamples[n.pi][n.si].tilesW - 1 - n.col;
     if (n.kind === 's') return 0;
+    // count standable cells behind him; slopes count too (he runs down or
+    // up a dune into the jump), so the row may change by one per tile
     let c = 0;
+    let ty = n.ty;
     for (let i = 1; i <= 6; i++) {
-      if (standable.has(tkey(n.tx - dir * i, n.ty))) c++;
-      else break;
+      const tx = n.tx - dir * i;
+      const prevX = tx + dir;
+      const next = [ty, ty - 1, ty + 1].find(
+        (y) => standable.has(tkey(tx, y)) && (y === ty || map.isSlope(tx, y) || map.isSlope(prevX, ty)),
+      );
+      if (next === undefined) break;
+      ty = next;
+      c++;
     }
     return c;
   };
 
-  const BAD = new Set([T.THORNS, T.LAVA, T.QUICKSAND]);
+  // Thorns are solid: touching them (1 px margin) hurts. Lava is soft: it
+  // matters once Rishi's body is in it. Quicksand only slows him (the real
+  // physics run here); it is fatal when it closes over his head, the same
+  // rule LevelState uses.
+  const SOLID_BAD = new Set([T.THORNS]);
+  const SOFT_BAD = new Set([T.LAVA]);
   const touchesHazard = (p) => {
     const x0 = Math.floor((p.x - 1) / TILE);
     const x1 = Math.floor((p.x + p.w + 1) / TILE);
     const y0 = Math.floor((p.y - 1) / TILE);
     const y1 = Math.floor((p.y + p.h + 1) / TILE);
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (BAD.has(map.get(tx, ty))) return true;
-    return false;
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (SOLID_BAD.has(map.get(tx, ty))) return true;
+    const sx0 = Math.floor(p.x / TILE);
+    const sx1 = Math.floor((p.x + p.w - 1) / TILE);
+    const sy0 = Math.floor(p.y / TILE);
+    const sy1 = Math.floor((p.y + p.h - 1) / TILE);
+    for (let ty = sy0; ty <= sy1; ty++) for (let tx = sx0; tx <= sx1; tx++) if (SOFT_BAD.has(map.get(tx, ty))) return true;
+    return map.tileAtPx(p.cx, p.y + 3) === T.QUICKSAND;
   };
   const overlap = (p, r) => p.x < r.x + r.w && p.x + p.w > r.x && p.y < r.y + r.h && p.y + p.h > r.y;
   const controls = { left: false, right: false, down: false, run: false, jump: false, spin: false, jumpPressed: false, spinPressed: false, runPressed: false };

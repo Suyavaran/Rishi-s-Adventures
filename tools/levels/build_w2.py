@@ -297,6 +297,9 @@ def level_4():
     L.ground(66, W - 1, gt)
     L.put(72, 10, 'B'); L.put(73, 10, 'F'); L.put(74, 10, 'H'); L.put(75, 10, 'B')
     E(type='enemy', kind='shellback', x=80, y=13)
+    E(type='enemy', kind='moundmole', x=70, y=13)
+    L.coins([(14, 12), (15, 12), (26, 9), (27, 9), (28, 9), (33, 11), (34, 11), (44, 12), (45, 12), (46, 12), (47, 12),
+             (62, 6), (63, 6), (77, 11), (78, 11), (79, 11), (83, 12), (84, 12)])
     E(type='checkpoint', id='geode', x=88, y=13)
     E(type='sign', x=91, y=13, text='GEODON CURLS UP WHEN IT ATTACKS. STOMP IT WHEN IT IS TIRED!')
 
